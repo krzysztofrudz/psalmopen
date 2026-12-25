@@ -26,7 +26,7 @@ export function registerRecognition(getOperator: () => BrowserWindow | null): ()
   function prepare(): Promise<void> {
     if (engine) return engine.ready;
 
-    const worker = join(app.getAppPath(), "demos", "song-recognition", "live-worker.mjs");
+    const worker = join(app.getAppPath(), "../..", "demos", "song-recognition", "live-worker.mjs");
     const child = utilityProcess.fork(worker, [], { serviceName: "PsalmOpen Song Recognition" });
     const ready = new Promise<void>((resolve, reject) => {
       child.on("message", (message: WorkerMessage) => {

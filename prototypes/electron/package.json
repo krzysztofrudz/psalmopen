@@ -1,0 +1,22 @@
+{
+  "name": "psalmopen",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/main.js",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "build": "tsc",
+    "start": "pnpm run build && electron .",
+    "test:recognition": "pnpm run build && electron tests/recognition.electron.cjs",
+    "test:diagnostics": "pnpm run build && electron tests/recognition-diagnostics.electron.cjs",
+    "test:audience-display": "pnpm run build && electron tests/audience-display.electron.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "electron": "45.6.1",
+    "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["electron"]
+  }
+}
