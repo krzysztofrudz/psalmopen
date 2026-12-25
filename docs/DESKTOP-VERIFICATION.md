@@ -43,15 +43,31 @@ and [ts-rs documentation](https://docs.rs/ts-rs/12.0.1/ts_rs/).
 The [runner inventory](https://github.com/actions/runner-images) lists the
 four selected native images. Both macOS images list Xcode 26.6, Windows
 lists the Windows 11 SDK, and Ubuntu lists GNU C++ compilers. Workflow YAML,
-action tags and inputs were reviewed locally. There are no hosted CI results
-yet, including failure reporting and target isolation.
+action tags and inputs were reviewed locally.
+
+[Desktop run 51821366527](https://github.com/krzysztofrudz/psalmopen/actions/runs/51821366527)
+at `980a118` passed the host-target check and release compilation on all
+four native runners. No cross-compilation was used. Ubuntu also passed
+`pnpm verify`; the other jobs omit that shared step by design. CI used
+`--no-bundle` and did not launch the application.
+
+[Negative test 51823145966](https://github.com/krzysztofrudz/psalmopen/actions/runs/51823145966)
+used an isolated commit (`aa03034`) with a stale TypeScript binding and a
+Windows-only Rust `compile_error!`. The workflow failed as expected. Linux
+reported failure in “Check contracts, frontend, Rust, lint and formatting”
+and skipped compilation. Windows failed in “Compile desktop application”.
+With `fail-fast: false`, Intel macOS completed successfully. GitHub cancelled
+the Apple Silicon job before any steps ran because no hosted runner was
+available after 15 minutes ([annotations](https://api.github.com/repos/krzysztofrudz/psalmopen/check-runs/160214536725/annotations)).
+The negative test therefore provides no ARM64 compilation result. Neither
+injected fault is part of the migration branch.
 
 | Target / runner | Configuration | Compilation | Package | Startup | Functional checks | Projector |
 | --- | --- | --- | --- | --- | --- | --- |
-| Apple Silicon / macos-26 | Reviewed | Local pass | Local .app | Local pass | Manual offline pass and instrumented release | Untested |
-| Intel / macos-26-intel | Reviewed | Untested | Untested | Untested | Untested | Untested |
-| Windows x64 / windows-2025 | Reviewed | Untested | Untested | Untested | Untested | Untested |
-| Linux x64 / ubuntu-24.04 | Reviewed | Untested | Untested | Untested | X11 and Wayland untested | Untested |
+| Apple Silicon / macos-26 | Reviewed | Local and CI pass | Local .app | Local pass | Manual offline pass and instrumented release | Untested |
+| Intel / macos-26-intel | Reviewed | CI pass | Untested | Untested | Untested | Untested |
+| Windows x64 / windows-2025 | Reviewed | CI pass | Untested | Untested | Untested | Untested |
+| Linux x64 / ubuntu-24.04 | Reviewed | CI pass | Untested | Untested | X11 and Wayland untested | Untested |
 
 ### Apple Silicon baseline
 

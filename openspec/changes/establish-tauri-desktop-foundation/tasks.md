@@ -37,10 +37,10 @@
 ## 6. Verify supported platforms
 
 - [x] 6.1 Verify runner and SDK availability; configure `.github/workflows/ci.yml` with minimal permissions, pinned tools, platform dependencies, frozen and locked resolution. Review that common checks run once without prototype dependencies or secrets.
-- [ ] 6.2 Confirm CI reports successful compilation separately for `aarch64-apple-darwin` and `x86_64-apple-darwin`, identifying any cross-build.
-- [ ] 6.3 Confirm CI compiles `x86_64-pc-windows-msvc` with the documented Windows prerequisites.
-- [ ] 6.4 Confirm CI compiles `x86_64-unknown-linux-gnu` with GTK and WebKitGTK dependencies.
-- [ ] 6.5 Verify failed checks and builds identify the failing step or target and fail CI. Document configuration, compilation, packaging, startup, functional and hardware evidence separately per target, including unverified cases and Linux session types.
+- [x] 6.2 Confirm CI reports successful compilation separately for `aarch64-apple-darwin` and `x86_64-apple-darwin`, identifying any cross-build.
+- [x] 6.3 Confirm CI compiles `x86_64-pc-windows-msvc` with the documented Windows prerequisites.
+- [x] 6.4 Confirm CI compiles `x86_64-unknown-linux-gnu` with GTK and WebKitGTK dependencies.
+- [x] 6.5 Verify failed checks and builds identify the failing step or target and fail CI. Document configuration, compilation, packaging, startup, functional and hardware evidence separately per target, including unverified cases and Linux session types.
 
 ## 7. Check the integrated foundation
 
