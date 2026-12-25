@@ -1,6 +1,6 @@
 # psalmopen
-Open-source worship presentation software. The current desktop prototype focuses
-on manual live projection and one-screen rehearsal. Whisper-based song
+PsalmOpen is a desktop prototype for worship presentations, focused on manual
+live projection and one-screen rehearsal. Whisper-based song
 recognition is an optional experiment deferred to the final development phase.
 
 See the [handover](docs/HANDOVER.md) for the implementation and test results,
@@ -62,3 +62,10 @@ verification on macOS and Windows remains open.
 The [Whisper demo](demos/song-recognition/) preserves the live captions, song
 suggestions, offline replay, and diagnostic tools. Its known limitations and
 earlier results are recorded in [the experiment notes](docs/WHISPER.md).
+
+## Project status and license
+
+The Electron prototype is the reference for a planned migration to Tauri 2,
+Rust, SQLite, and Svelte 5. Migration work will start in a separate session.
+The repository does not yet include a project license. The origin of the demo
+texts and links to the recordings used in the experiments are documented separately.

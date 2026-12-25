@@ -1,9 +1,14 @@
 # PsalmOpen — przekazanie projektu (2026-12-25)
 
-**Punkt wyjścia dla nowej sesji:** działający prototyp ręcznej projekcji
-na Electronie. Duża zmiana stosu technologicznego będzie przedmiotem osobnej
-sesji; nowego stosu jeszcze nie ustalono. Dalszy rozwój rozpoznawania śpiewu przez
-Whisper jest odłożony na końcowy etap. Zachowaj istniejący eksperyment,
+PsalmOpen to aplikacja do wyświetlania pieśni i czytań podczas nabożeństw.
+Założenia prototypu: operator zachowuje kontrolę nad publikacją, podgląd jest
+oddzielony od emisji, a przygotowaną prezentację można obsłużyć bez sieci
+i bez AI.
+
+**Punkt wyjścia dla nowej sesji:** działający prototyp na Electronie jest
+punktem odniesienia dla planowanej migracji do **Tauri 2, Rust, SQLite
+i Svelte 5**. Migracja nie została rozpoczęta. Dalszy rozwój rozpoznawania
+śpiewu przez Whisper jest odłożony na końcowy etap. Zachowaj eksperyment,
 diagnostykę i testy jako materiał odniesienia.
 
 ## Co działa
@@ -29,19 +34,22 @@ diagnostykę i testy jako materiał odniesienia.
   próbek z lokalnego modelu. Pozostawiono również terminalową transkrypcję WAV
   i eksploracyjny benchmark. Zobacz [wyniki Whispera](WHISPER.md).
 
-Nie ma trwałego zapisu sesji, edytora biblioteki, importu VideoPsalm ani
-backendu. Jakość napisów z mikrofonu nie jest zweryfikowana do użycia na żywo.
-
-## Mapa kodu i uruchomienie
+## Architektura i mapa kodu
 
 - `src/main.ts` — stan projekcji w procesie głównym, IPC, okna i topologia ekranów.
 - `src/preload.ts`, `ui/operator.*`, `ui/audience.*`, `ui/projection.css` —
-  most IPC, panel i jeden renderer publiczności dla obu wyjść.
+  most IPC i widoki w HTML, CSS i zwykłym JavaScripcie. Panel i okno
+  publiczności mają izolowane konteksty, sandbox i wyłączony dostęp
+  do Node.js. Oba rodzaje wyjścia używają tego samego renderera.
 - `src/demo-library.json`, `src/slides.ts` — lokalna talia.
 - `ui/recognition.js`, `ui/microphone-worklet.js`, `src/recognition*.ts` —
-  przechwytywanie, buforowanie, scalanie tekstu, proces roboczy i zapis diagnostyczny.
+  sygnał mikrofonu przechodzi przez Web Audio i IPC do osobnego procesu
+  Electron uruchamiającego Whispera; eksport WAV/JSON obsługuje proces główny.
 - `demos/song-recognition/` — osobny pakiet z własnym lockfile, silnik Whisper,
-  benchmark i replay. `tests/` — regresje Electron z kontrolowanym wejściem.
+  Transformers.js 4.3.2 i ONNX (CPU, q8), benchmark i replay. `tests/` —
+  regresje Electron z kontrolowanym wejściem.
+
+## Uruchomienie
 
 Na obecnym stosie (Electron 45.6.1, TypeScript 5.9.3, pnpm 10.33.0), z katalogu
 głównego: `pnpm install --frozen-lockfile`, następnie `pnpm start`. Na jednym
@@ -63,20 +71,45 @@ manualna projekcja ich nie wymaga.
   po zatrzymaniu i zapis etapów tekstu.
 
 Testy regresji nie pobierają modelu i nie mierzą dokładności rozpoznawania.
+`openspec validate --all --strict` — obie zmiany poprawne.
+
+## OpenSpec i znane ograniczenia
+
 W OpenSpec: [`establish-live-projection` 5/7, `establish-virtual-audience-display`
-5/5](../openspec/STATUS.md). Próby projektorów na macOS i Windows pozostają
-otwarte. Obecne wymagania projekcji i ich weryfikacja są punktem odniesienia
-dla osobnej sesji migracyjnej.
+5/5](../openspec/STATUS.md). Pełne próby z projektorami na macOS i Windows
+pozostają otwarte. Panel przy braku dodatkowego wyjścia nie wyjaśnia jeszcze
+trybu rozszerzonego pulpitu. Wymagania pozostają w aktywnych zmianach.
+
+Nie ma trwałego zapisu sesji, edytora biblioteki, importu VideoPsalm ani
+backendu. Jakość napisów z mikrofonu nie jest zweryfikowana do użycia na żywo.
+Zatrzymanie aplikacji przed zakończeniem eksportu może zostawić niepełny plik
+`capture.partial.wav`. Szczegóły jakości i zaległych prac: [WHISPER.md](WHISPER.md).
 
 ## Stan Git i punkt odniesienia
 
-Lokalna gałąź `develop` zawiera commit bazowy prototypu: kod, eksperyment, testy,
-oba lockfile, konfigurację i dokumentację wraz z OpenSpec. Powstała z `main`,
-który na moment przekazania wskazywał ten sam `321cd9a` (`Initial commit`)
-co `origin/main`. Gałąź `develop` nie została wypchnięta. Otwórz następną sesję
-w tym repozytorium na `develop`; świeży klon z GitHuba jeszcze nie ma prototypu.
+Commit bazowy `6e6e52a` jest na GitHubie na
+[`develop`](https://github.com/krzysztofrudz/psalmopen/tree/develop).
+Przed aktualizacją dokumentacji lokalna i zdalna gałąź były zgodne po
+`git fetch origin` wykonanym przez SSH. `main` / `origin/main` wskazywały
+`321cd9a` (`Initial commit`). Dokumentacyjny commit przekazania pozostaje
+lokalny, dopóki właściciel nie zatwierdzi pushu. Następną sesję otwórz na
+lokalnym `develop`, aby mieć pełne przekazanie.
 
-`node_modules/`, `dist/`, `.cache/`, modele, nagrania i prywatne raporty nie
-są częścią commita bazowego. Eksporty WAV/JSON przechowuj poza repozytorium.
-Zachowaj ten commit jako punkt odniesienia do migracji i użyj zachowania
-projekcji opisanego w OpenSpec do ustalenia jej kryteriów w osobnej sesji.
+Projekt ma [README](../README.md), ale nie ma własnego pliku `LICENSE`.
+Licencję musi wybrać właściciel; odnośniki do tekstów i nagrań nie licencjonują
+kodu projektu. `.gitignore` wyklucza zależności, kompilację i cache, typowe
+nagrania, katalogi diagnostyczne, wagi modeli, pliki baz i SQLite WAL/SHM,
+pliki środowiskowe oraz typowe klucze prywatne. Nie przechowuj prywatnych
+eksportów WAV/JSON w repozytorium; `.gitignore` nie usuwa już śledzonych plików.
+
+## Zalecenia przed migracją
+
+1. Zachować `6e6e52a` jako punkt odniesienia i ustalić licencję przed
+   dalszą dystrybucją projektu.
+2. W osobnej zmianie OpenSpec opisać zachowanie, które musi przetrwać migrację:
+   izolację podglądu, jawne publikowanie, wygaszenie i przywrócenie, tryb
+   wirtualny oraz reakcję na utratę ekranu. Użyć istniejących scenariuszy
+   Electron jako kryteriów regresji.
+3. Rozpocząć weryfikację Tauri od okien i topologii ekranów na macOS i Windows.
+   Ustalić zakres trwałych danych w SQLite; zachować możliwość ręcznej
+   projekcji offline i odłożyć integrację Whispera.

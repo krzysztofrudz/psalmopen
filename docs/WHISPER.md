@@ -2,6 +2,9 @@
 
 **Status:** dalsze prace nad rozpoznawaniem śpiewu są odłożone na końcowy etap
 rozwoju. Zachowano działający eksperyment i narzędzia diagnostyczne.
+Punktem odniesienia jest commit `6e6e52a` na `develop`. W ramach przekazania
+powtórzono regresje Electron; nie uruchamiano ponownie benchmarku ani
+nie pobierano modeli. Wyniki dotyczące jakości poniżej pochodzą z wcześniejszych prób.
 
 ## Obecna implementacja
 
@@ -33,7 +36,8 @@ a dopasowanie tytułu opiera na parach słów z lokalnej biblioteki.
   referencyjnej i pomiaru dokładności słów.
 - **Zapis z ręcznej próby:** 102,448 s, mono Float32 16 kHz, wejście 48 kHz,
   wszystkie trzy opcje obróbki mikrofonu faktycznie wyłączone. RMS −54,6 dBFS,
-  szczyt −33,3 dBFS, brak obcięcia sygnału i próbek niefinitywnych. W 35
+  szczyt −33,3 dBFS, brak obcięcia sygnału i wartości nieliczbowych lub
+  nieskończonych. W 35
   oknach skrypt zweryfikował zgodność próbek; 5 pominięto jako zbyt ciche,
   a wszystkie 30 dekodowanych dało identyczny surowy tekst po odtworzeniu.
   Surowy wynik pierwszych 15 s zawierał 16 powtórzeń „W tym roku”.

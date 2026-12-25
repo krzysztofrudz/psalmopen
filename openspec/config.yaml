@@ -4,7 +4,8 @@ context: |
   Further Whisper-based song recognition work is deferred to the final
   development phase. Preserve the existing experiment and diagnostic tools;
   do not treat them as accepted production recognition.
-  The planned technology-stack change will be scoped in a separate session.
+  The planned migration to Tauri 2, Rust, SQLite, and Svelte 5 will be scoped
+  in a separate session. The Electron prototype is the reference.
   Keep software verification distinct from checks on physical projectors.
 
 # Per-artifact rules (optional)

@@ -70,6 +70,44 @@ web_modules/
 .env.*
 !.env.example
 
+# Local data and credentials
+.DS_Store
+.local/
+.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+id_ed25519
+id_rsa
+
+# Recordings and microphone diagnostic exports
+psalmopen-audio-*/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+*.aiff
+*.opus
+
+# Local model weights and caches outside the default .cache directory
+/models/
+*.onnx
+*.onnx_data
+*.gguf
+*.safetensors
+
+# Local databases and SQLite sidecars
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

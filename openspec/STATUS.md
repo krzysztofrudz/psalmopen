@@ -19,6 +19,9 @@ w specyfikacjach obu aktywnych zmian. Liczniki zadań pozostają bez zmian.
 
 ## Weryfikacja zgodności
 
+- Przegląd prototypu `6e6e52a`: build i trzy zestawy regresji Electron
+  przeszły; `openspec validate --all --strict` potwierdził obie zmiany.
+  Szczegóły w [przekazaniu projektu](../docs/HANDOVER.md#stan-weryfikacji).
 - Scenariusz „No independent external display” w `live-projection` wymaga
   informacji o trybie rozszerzonego pulpitu. Aktualny panel wyświetla ogólną
   prośbę o wybór wyjścia. Nie oferuje niekwalifikującego się ekranu fizycznego;
@@ -33,4 +36,5 @@ Rozwój rozpoznawania śpiewu przez Whisper wróci na końcowym etapie projektu.
 Eksperyment mikrofonowy, sugestie, napisy i diagnostyka pozostają w repozytorium.
 Nie ma aktywnej zmiany OpenSpec dla jakości rozpoznawania; [odłożone zadania
 i wyniki](../docs/WHISPER.md#zadania-odłożone) nie wchodzą do liczników dwóch
-zmian projekcji. Migracja stosu będzie przedmiotem osobnej sesji.
+zmian projekcji. Migracja do Tauri 2, Rust, SQLite i Svelte 5 będzie
+przedmiotem osobnej sesji i nie jest częścią tych zmian.
