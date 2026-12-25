@@ -1,0 +1,56 @@
+[
+  {
+    "kind": "song",
+    "title": "Czego chcesz od nas, Panie",
+    "section": "Zwrotka 1",
+    "text": "Czego chcesz od nas, Panie, za Twe hojne dary?\nCzego za dobrodziejstwa, którym nie masz miary?\nKościół Cię nie ogarnie, wszędy pełno Ciebie,\nI w otchłaniach, i w morzu, na ziemi, na niebie."
+  },
+  {
+    "kind": "song",
+    "title": "Czego chcesz od nas, Panie",
+    "section": "Zwrotka 2",
+    "text": "Złota też, wiem, nie pragniesz, bo to wszytko Twoje,\nCokolwiek na tym świecie człowiek mieni swoje.\nWdzięcznym Cię tedy sercem, Panie, wyznawamy,\nBo nad to przystojniejszej ofiary nie mamy."
+  },
+  {
+    "kind": "song",
+    "title": "Kiedy ranne wstają zorze",
+    "section": "Zwrotka 1",
+    "text": "Kiedy ranne wstają zorze,\nTobie ziemia, Tobie morze,\nTobie śpiewa żywioł wszelki,\nBądź pochwalon, Boże wielki!"
+  },
+  {
+    "kind": "reading",
+    "title": "Ewangelia według św. Jana",
+    "section": "J 15,4",
+    "text": "Mieszkajcie we mnie, a Ja w was.\nJako latorośl nie może przynosić owocu sama z siebie,\njeźli nie będzie trwać w winnéj macicy:\ntakże ani wy, jeźli we mnie mieszkać nie będziecie."
+  },
+  {
+    "kind": "reading",
+    "title": "Ewangelia według św. Jana",
+    "section": "J 15,5",
+    "text": "Jam jest winna macica, wyście latorośli.\nKto mieszka we mnie, a Ja w nim, ten siła owocu przynosi;\nbo beze mnie nic czynić nie możecie."
+  },
+  {
+    "kind": "reading",
+    "title": "Ewangelia według św. Marka",
+    "section": "Mk 11,22",
+    "text": "A Jezus odpowiedziawszy, rzekł im:\nMiejcie wiarę Bożą;"
+  },
+  {
+    "kind": "song",
+    "title": "Bóg się rodzi",
+    "section": "Zwrotka 1",
+    "text": "Bóg się rodzi, moc truchleje,\nPan niebiosów obnażony;\nOgień krzepnie, blask ciemnieje,\nMa granice Nieskończony.\nWzgardzony, okryty chwałą,\nŚmiertelny Król nad wiekami!\nA Słowo Ciałem się stało\nI mieszkało między nami."
+  },
+  {
+    "kind": "song",
+    "title": "Wśród nocnej ciszy",
+    "section": "Zwrotka 1",
+    "text": "Wśród nocnej ciszy głos się rozchodzi:\nWstańcie, pasterze, Bóg się wam rodzi!\nCzym prędzej się wybierajcie,\nDo Betlejem pospieszajcie\nPrzywitać Pana."
+  },
+  {
+    "kind": "song",
+    "title": "Dzisiaj w Betlejem",
+    "section": "Zwrotka 1 i refren",
+    "text": "Dzisiaj w Betlejem, dzisiaj w Betlejem wesoła nowina,\nŻe Panna czysta, że Panna czysta porodziła Syna.\nChrystus się rodzi, nas oswobodzi,\nAnieli grają, króle witają,\nPasterze śpiewają, bydlęta klękają,\nCuda, cuda ogłaszają."
+  }
+]

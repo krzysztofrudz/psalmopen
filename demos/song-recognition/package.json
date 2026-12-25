@@ -1,0 +1,14 @@
+{
+  "name": "psalmopen-song-recognition-demo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "benchmark": "node recognize.mjs --benchmark",
+    "recognize": "node recognize.mjs",
+    "replay-diagnostics": "node replay-diagnostics.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
+  }
+}

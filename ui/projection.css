@@ -1,0 +1,78 @@
+:root {
+  color-scheme: dark;
+  font: 16px system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #141719;
+  color: #f2f4f5;
+}
+
+.audience {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+  cursor: none;
+  background: #000;
+  color: #fff;
+}
+
+#audience-stage {
+  display: contents;
+}
+
+.virtual-audience #audience-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  overflow: hidden;
+  transform: translate(-50%, -50%) scale(var(--canvas-scale, 1));
+}
+
+#lyrics {
+  box-sizing: border-box;
+  max-width: 100vw;
+  padding: 0 5vw;
+  font-size: min(4.5vw, 8vh);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+#lyrics.live-transcript {
+  width: 100%;
+  max-height: 4.2em;
+  overflow: hidden;
+  font-size: min(3.4vw, 6vh);
+  line-height: 1.4;
+}
+
+#caption-note {
+  position: fixed;
+  inset: auto 0 3vh;
+  color: #b4bac4;
+  font-size: clamp(0.75rem, 2vw, 1.5rem);
+  text-align: center;
+}
+
+.virtual-audience #lyrics {
+  max-width: 100cqw;
+  padding-inline: 5cqw;
+  font-size: min(4.5cqw, 8cqh);
+}
+
+.virtual-audience #lyrics.live-transcript {
+  font-size: min(3.4cqw, 6cqh);
+}
+
+.virtual-audience #caption-note {
+  position: absolute;
+  bottom: 3cqh;
+  font-size: 1.25cqw;
+}
