@@ -109,3 +109,21 @@ injected fault is part of the migration branch.
   displayed PsalmOpen 0.1.0, macos, aarch64 and IPC success. The event count
   advanced from 1 to 2 on the second request. Closing the window exited
   the process successfully. No system network settings were changed.
+
+### Review follow-up
+
+- On Apple Silicon (macOS 26.6.2, SDK 15.5), `pnpm build` produced a `.app`
+  with `LSMinimumSystemVersion` and Mach-O `minos` both set to 14.0.
+  The packaged binary opened one visible window from `/` with outbound IP
+  traffic denied; this launch check did not exercise the UI.
+  macOS 14.0 is the deployment minimum, not a runtime test result.
+- A local release-mode probe used Tauri's mock WebView runtime, the generated
+  production ACL and the real Rust IPC dispatcher. The local `main` window
+  could invoke `get_app_info`, subscribe to `app-info-requested` and
+  unsubscribe. Both `get_app_info` and event subscription returned explicit
+  ACL denials for a different local window and for a non-app origin presented
+  as `main`. The probe required no network connection or production
+  permission changes.
+- The probe verifies backend authorization, not the native WebView transport
+  from a remote page. Remote navigation and CSP were not retested in a real
+  WebView, and no new runtime tests were run on Intel macOS, Windows or Linux.

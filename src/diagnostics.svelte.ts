@@ -7,7 +7,7 @@ export class Diagnostics {
   pending = $state(false);
   error = $state("");
   private disposed = false;
-  private unsubscribe?: () => void;
+  private unsubscribe?: () => Promise<void>;
 
   async connect() {
     if (this.ready || this.pending || this.disposed) return;
@@ -43,7 +43,7 @@ export class Diagnostics {
 
   dispose() {
     this.disposed = true;
-    this.unsubscribe?.();
+    void this.unsubscribe?.();
     this.unsubscribe = undefined;
   }
 }

@@ -18,10 +18,14 @@ for the host before building:
 
 | Target | Build environment | System runtime |
 | --- | --- | --- |
-| `aarch64-apple-darwin` | Apple Silicon, Xcode Command Line Tools with macOS SDK | WKWebView |
-| `x86_64-apple-darwin` | Intel Mac with the same tools, or an SDK supporting cross-compilation | WKWebView |
+| `aarch64-apple-darwin` | Apple Silicon, Xcode Command Line Tools with macOS SDK | WKWebView on macOS 14.0 or later |
+| `x86_64-apple-darwin` | Intel Mac with the same tools, or an SDK supporting cross-compilation | WKWebView on macOS 14.0 or later |
 | `x86_64-pc-windows-msvc` | Visual Studio C++ desktop workload, Windows SDK and MSVC Rust | WebView2 |
 | `x86_64-unknown-linux-gnu` | GNU C/C++ toolchain, pkg-config and development libraries below | GTK 3 and WebKitGTK 4.1 |
+
+macOS 14.0 is the deployment minimum: its system WebKit exceeds the
+frontend's Safari 16.4 build target. Runtime results are limited to the
+versions and architectures listed in the [verification record](docs/DESKTOP-VERIFICATION.md).
 
 On Debian/Ubuntu install `build-essential pkg-config libwebkit2gtk-4.1-dev
 libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev curl wget file`.

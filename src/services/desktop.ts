@@ -6,6 +6,13 @@ export function getAppInfo() {
   return invoke<AppInfo>("get_app_info");
 }
 
-export function onAppInfoRequested(receive: () => void) {
-  return listen<null>("app-info-requested", receive);
+export async function onAppInfoRequested(receive: () => void) {
+  const unlisten = await listen<null>("app-info-requested", receive);
+  return async () => {
+    try {
+      await unlisten();
+    } catch (error) {
+      console.warn("Could not stop listening for desktop events.", error);
+    }
+  };
 }

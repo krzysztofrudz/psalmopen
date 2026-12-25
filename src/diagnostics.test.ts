@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Diagnostics } from "./diagnostics.svelte";
@@ -18,6 +18,8 @@ beforeEach(() => {
   });
   vi.mocked(invoke).mockResolvedValue(info);
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 test("a failed request can be retried without inferring an event", async () => {
   const ui = new Diagnostics();
@@ -70,6 +72,38 @@ test("unmount during registration releases the late listener", async () => {
   const connecting = ui.connect();
   ui.dispose();
   await connecting;
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(ui.ready).toBe(false);
+});
+
+test("unmount handles a rejected asynchronous unlisten", async () => {
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const failure = new Error("unlisten failed");
+  unsubscribe.mockRejectedValueOnce(failure);
+  const ui = new Diagnostics();
+  await ui.connect();
+
+  ui.dispose();
+  receive();
+
+  await vi.waitFor(() => expect(warning).toHaveBeenCalledWith(
+    "Could not stop listening for desktop events.", failure,
+  ));
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(ui.events).toBe(0);
+});
+
+test("unmount during registration handles a rejected late unlisten", async () => {
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const failure = new Error("unlisten failed");
+  unsubscribe.mockRejectedValueOnce(failure);
+  const ui = new Diagnostics();
+  const connecting = ui.connect();
+
+  ui.dispose();
+  await connecting;
+
+  expect(warning).toHaveBeenCalledWith("Could not stop listening for desktop events.", failure);
   expect(unsubscribe).toHaveBeenCalledOnce();
   expect(ui.ready).toBe(false);
 });
