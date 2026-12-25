@@ -1,84 +1,78 @@
 # PsalmOpen
 
-PsalmOpen is an open-source desktop application for presenting worship songs and
-readings. The current Electron prototype lets an operator preview slides and
-control what the audience sees, even without an internet connection.
+PsalmOpen is an offline desktop application for presenting worship songs and
+readings. The Tauri migration is in progress.
 
-## What works today
+The [Electron reference](prototypes/electron/README.md) runs independently.
+See the [verification record](docs/DESKTOP-VERIFICATION.md) for tested behavior.
 
-- Preview a slide without changing the live output, then publish it explicitly.
-- Navigate the live deck, black out the audience view, and restore it.
-- Present on an external display or rehearse on one screen with a resizable
-  16:9 virtual audience window.
-- Resume projection explicitly after an external display is disconnected.
+## Desktop development
 
-The prototype includes a small Polish demo deck. Manual projection does not
-require a backend, database, or AI model. The presentation session is held in
-memory and is lost when the application exits.
+Use Node 26.14.0 LTS (`.node-version`), pnpm 10.33.0 (`packageManager`) and
+rustup with Cargo on PATH. From the repository root, rustup selects Rust
+1.101.0, rustfmt and Clippy via `rust-toolchain.toml`. If rustup was installed
+without changing PATH, run `. "$HOME/.cargo/env"` in the current Unix shell.
 
-## Getting started
+Install the [Tauri desktop prerequisites](https://v2.tauri.app/start/prerequisites/)
+for the host before building:
 
-Install Node.js and [pnpm](https://pnpm.io/installation) 10.33.0, then run these
-commands from the repository root:
+| Target | Build environment | System runtime |
+| --- | --- | --- |
+| `aarch64-apple-darwin` | Apple Silicon, Xcode Command Line Tools with macOS SDK | WKWebView on macOS 14.0 or later |
+| `x86_64-apple-darwin` | Intel Mac with the same tools, or an SDK supporting cross-compilation | WKWebView on macOS 14.0 or later |
+| `x86_64-pc-windows-msvc` | Visual Studio C++ desktop workload, Windows SDK and MSVC Rust | WebView2 |
+| `x86_64-unknown-linux-gnu` | GNU C/C++ toolchain, pkg-config and development libraries below | GTK 3 and WebKitGTK 4.1 |
+
+macOS 14.0 is the deployment minimum: its system WebKit exceeds the
+frontend's Safari 16.4 build target. Runtime results are limited to the
+versions and architectures listed in the [verification record](docs/DESKTOP-VERIFICATION.md).
+
+On Debian/Ubuntu install `build-essential pkg-config libwebkit2gtk-4.1-dev
+libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev curl wget file`.
+On Fedora use the C development tools plus `gcc-c++ pkgconf-pkg-config
+webkit2gtk4.1-devel openssl-devel libxdo-devel libappindicator-gtk3-devel
+librsvg2-devel curl wget file`.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm start
+cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+pnpm dev
 ```
 
-**Rehearse on one screen:** Select **Virtual Audience Display** under
-**Audience display**, then click **Start projection**. The separate audience
-window fits a 1920 × 1080 logical canvas without stretching it. Resize or close
-it independently of the operator panel.
+Close the app before running `pnpm build` for a native production build.
+Tauri runs `web:dev` (loopback only) or `web:build` internally. Artifacts
+are in `src-tauri/target/release/`, with bundles under `bundle/`.
+Provision the system WebView before going offline. The installed app uses
+local assets and needs no Node, Cargo or development server. Test rendering,
+fonts and scaling on each target, including both Wayland and X11 on Linux.
 
-**Present on an external display:** Connect the display in extended desktop
-mode, select it under **Audience display**, then click **Start projection**.
-Choose a slide under **Slides** and click **Send to live**. If the display is
-disconnected, select an available target and choose **Resume projection** when
-ready. The app preserves the live slide and blackout state.
+## Quality checks
 
-## Development and testing
+Run `pnpm verify` for the following checks, or invoke them individually:
 
-```sh
-pnpm build
-pnpm test:audience-display
-pnpm test:recognition
-pnpm test:diagnostics
-```
+| Command | Purpose |
+| --- | --- |
+| `pnpm bindings:check` | Verify generated IPC files |
+| `pnpm check` | Svelte and strict TypeScript diagnostics |
+| `pnpm test` | Vitest frontend tests |
+| `pnpm test:rust` | Locked Cargo tests |
+| `pnpm lint:rust` | Clippy for all crate targets, treating warnings as errors |
+| `pnpm format:check` | Check Rust formatting |
 
-The automated Electron tests do not require a physical projector, a real
-microphone, or a Whisper model. Full physical-projector verification on macOS
-and Windows is still open; see [OpenSpec status](openspec/STATUS.md).
+In the main window, click **Get application information**. Check the
+package name, version, OS and CPU architecture, IPC success and a separate
+event count. Each successful request should add one event. Close the window
+and repeat offline with the packaged application.
 
-The optional [Whisper experiment](demos/song-recognition/) includes song
-suggestions, opt-in live captions, and offline diagnostic replay. Recognition
-quality is not verified for live use, and further work is deferred to the
-final development phase. See the [experiment notes](docs/WHISPER.md) for the
-results and limitations.
+## IPC contracts
 
-The Electron prototype is the reference for a planned migration to Tauri 2,
-Rust, SQLite, and Svelte 5. Migration has not started. See the
-[project handover](docs/HANDOVER.md) for architecture and current priorities.
+Edit transport DTOs in `src-tauri/src/contracts.rs` and include them in the
+explicit ts-rs export. Run `pnpm bindings:generate` and review the complete
+`src/types/generated/` diff alongside the Serde tests. This directory is
+replaced on generation: version it, never hand-edit it or store other files
+there. `pnpm bindings:check` compares a temporary export without updating it.
 
-## License and third-party material
+## License
 
-PsalmOpen's original source code and project documentation are licensed under
-the [MIT License](LICENSE), copyright © 2026 Krzysztof Rudź.
-
-Third-party materials are not relicensed under PsalmOpen's MIT License.
-Dependencies, AI models, external recordings, and any texts from other sources
-remain subject to their own rights and terms. The repository does not bundle
-the benchmark recordings or model weights. See the
-[recognition demo credits](demos/song-recognition/README.md) for recording
-sources and file-specific license information.
-
-The demo deck contains excerpts from Jan Kochanowski's
-[Pieśń XXV](https://literat.ug.edu.pl/jkpiesni/050.htm), Franciszek Karpiński's
-[Pieśń poranna](https://zpe.gov.pl/watek/LP1VC32KGH/15/a/cwiczenia/D5V2A73S2)
-and *Bóg się rodzi*, and the traditional Polish carols *Wśród nocnej ciszy*
-and *Dzisiaj w Betlejem*. The readings
-([John 15:4–5](https://pl.wikisource.org/wiki/Biblia_Wujka_%281923%29/Ewangelia_wg_%C5%9Bw._Jana_15)
-and [Mark 11:22](https://pl.wikisource.org/wiki/Biblia_Wujka_%281923%29/Ewangelia_wg_%C5%9Bw._Marka_11))
-use the 1923 edition of Jakub Wujek's translation. The readings are cited in
-testimonies on the [Diakonia Świętej Rodziny website](https://diakonia.katowice.pl/);
-the demo is not a copy of the community's songbook.
+[MIT](LICENSE). See the [prototype credits](prototypes/electron/README.md#license-and-third-party-material)
+for third-party material and the terms that apply to it.

@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Local application information and its notification",
+  "windows": ["main"],
+  "permissions": ["allow-get-app-info", "core:event:allow-listen", "core:event:allow-unlisten"]
+}

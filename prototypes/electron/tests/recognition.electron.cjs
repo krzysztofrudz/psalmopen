@@ -8,7 +8,7 @@ startTestApp();
 
 async function run() {
   await app.whenReady();
-  const { usableTranscript } = await import("../demos/song-recognition/live-transcript.mjs");
+  const { usableTranscript } = await import("../../../demos/song-recognition/live-transcript.mjs");
   const [operator] = BrowserWindow.getAllWindows();
   const ui = (source) => operator.webContents.executeJavaScript(source);
   const element = (id) => `document.getElementById(${JSON.stringify(id)})`;

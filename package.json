@@ -2,21 +2,33 @@
   "name": "psalmopen",
   "version": "0.1.0",
   "private": true,
-  "main": "dist/main.js",
+  "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "build": "tsc",
-    "start": "pnpm run build && electron .",
-    "test:recognition": "pnpm run build && electron tests/recognition.electron.cjs",
-    "test:diagnostics": "pnpm run build && electron tests/recognition-diagnostics.electron.cjs",
-    "test:audience-display": "pnpm run build && electron tests/audience-display.electron.cjs"
+    "dev": "tauri dev -- --locked",
+    "build": "tauri build -- --locked",
+    "web:dev": "vite",
+    "web:build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run src/",
+    "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "lint:rust": "cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "format:check": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "verify": "pnpm bindings:check && pnpm check && pnpm test && pnpm test:rust && pnpm lint:rust && pnpm format:check",
+    "bindings:generate": "node scripts/bindings.mjs generate",
+    "bindings:check": "node scripts/bindings.mjs check"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "svelte": "5.63.0"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
-    "electron": "45.6.1",
-    "typescript": "5.9.3"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": ["electron"]
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "26.6.12",
+    "svelte-check": "4.8.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   }
 }

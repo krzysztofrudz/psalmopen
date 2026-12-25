@@ -14,8 +14,11 @@
   z jednym fizycznym ekranem; ostatni test odtworzył układ jednoekranowy
   programowo. Zmiana pozostaje aktywna i nie została zarchiwizowana.
 
-`openspec/specs/` nie zawiera jeszcze scalonych specyfikacji. Wymagania są
-w specyfikacjach obu aktywnych zmian. Liczniki zadań pozostają bez zmian.
+## Archived changes
+
+- [`establish-tauri-desktop-foundation`](changes/archive/2026-12-25-establish-tauri-desktop-foundation/tasks.md):
+  **28/28**. The [desktop runtime specification](specs/desktop-runtime/spec.md)
+  is now consolidated. The two projection changes remain active.
 
 ## Weryfikacja zgodności
 
