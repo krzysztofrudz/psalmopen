@@ -91,21 +91,33 @@ Commit bazowy `6e6e52a` jest na GitHubie na
 [`develop`](https://github.com/krzysztofrudz/psalmopen/tree/develop).
 Przed aktualizacją dokumentacji lokalna i zdalna gałąź były zgodne po
 `git fetch origin` wykonanym przez SSH. `main` / `origin/main` wskazywały
-`321cd9a` (`Initial commit`). Dokumentacyjny commit przekazania pozostaje
-lokalny, dopóki właściciel nie zatwierdzi pushu. Następną sesję otwórz na
-lokalnym `develop`, aby mieć pełne przekazanie.
+`321cd9a` (`Initial commit`). Commity przekazania i licencji pozostają lokalne
+do zatwierdzenia pushu przez właściciela. Następną sesję otwórz na lokalnym
+`develop`, aby mieć pełne przekazanie.
 
-Projekt ma [README](../README.md), ale nie ma własnego pliku `LICENSE`.
-Licencję musi wybrać właściciel; odnośniki do tekstów i nagrań nie licencjonują
-kodu projektu. `.gitignore` wyklucza zależności, kompilację i cache, typowe
-nagrania, katalogi diagnostyczne, wagi modeli, pliki baz i SQLite WAL/SHM,
+Projekt ma angielski [README](../README.md) i [licencję MIT](../LICENSE)
+(copyright 2026 Krzysztof Rudź) dla własnego kodu i dokumentacji. Prawa do
+zewnętrznych treści, nagrań, modeli i zależności pozostają odrębne.
+`.gitignore` wyklucza zależności, kompilację i cache, typowe nagrania,
+katalogi diagnostyczne, wagi modeli, pliki baz i SQLite WAL/SHM,
 pliki środowiskowe oraz typowe klucze prywatne. Nie przechowuj prywatnych
 eksportów WAV/JSON w repozytorium; `.gitignore` nie usuwa już śledzonych plików.
 
+Przegląd historii przed dodaniem licencji objął trzy commity dostępne lokalnie
+(w tym ostatnie znane referencje zdalne) i 55 unikalnych wersji plików.
+Nie stwierdzono typowych sygnatur sekretów, prywatnych danych w treści plików,
+nagrań, wag modeli ani baz. Metadane dwóch commitów mają nazwę i adres
+autora wygenerowane lokalnie przez Git, z nazwą hosta w domenie `.local`.
+Przed kolejnym pushem właściciel może zdecydować, czy chce używać adresu
+GitHub `noreply`; historia nie została przepisana. W talii znaleziono fragmenty
+dawnych pieśni i przekładu z wydania z 1923 r. Nie zidentyfikowano współczesnych
+chronionych tekstów; nie zweryfikowano niezależnie konkretnego wydania każdej
+kolędy. Ponowny odczyt referencji GitHuba zablokował błąd DNS.
+
 ## Zalecenia przed migracją
 
-1. Zachować `6e6e52a` jako punkt odniesienia i ustalić licencję przed
-   dalszą dystrybucją projektu.
+1. Zachować `6e6e52a` jako punkt odniesienia i utrzymać rozdzielenie praw
+   do kodu i zewnętrznych materiałów.
 2. W osobnej zmianie OpenSpec opisać zachowanie, które musi przetrwać migrację:
    izolację podglądu, jawne publikowanie, wygaszenie i przywrócenie, tryb
    wirtualny oraz reakcję na utratę ekranu. Użyć istniejących scenariuszy
