@@ -1,5 +1,42 @@
 # Desktop verification
 
+## Native worship workspace
+
+An isolated offline macOS release test checked the hide button's minimum
+32 × 32 target and Polish focus tooltip, reopened a panel at 110% zoom,
+then hid all four panels and quit. On relaunch all four named buttons were
+available. Restoring Live focused it; Show all panels restored the remaining
+three with the earlier zoom intact. The virtual audience reported only the
+initial welcome frame in each run. This test used the same display setup.
+
+The unified editor was exercised in an isolated macOS Tauri release copy
+with outbound IP traffic blocked and a temporary SQLite library. Searching
+for `slady` found the lyrics of `Łagodne wybrzeże`. Opening the result,
+reviewing all text and choosing a slide left the initial queue intact.
+The audience webview reported exactly three text states: the initial welcome,
+the second slide sent directly from an untitled draft, and a subsequently
+published queue entry. Editing, saving, appending, simulated drag and drop,
+and removing all entries (including the current one) caused no additional
+audience text changes. This test used the virtual audience.
+
+On Apple Silicon macOS, an instrumented release copy with outbound networking
+blocked and a temporary SQLite library imported ten samples, searched lyrics,
+queued a result and the mixed rehearsal, repeated a part, published, navigated,
+masked and stopped the virtual audience. At 800 × 572 content pixels synthetic
+pinch input produced 385, 401 and 440 pixel preview widths. Neither zoom
+changed the audience text. Physical trackpad delivery remains unverified.
+
+A second offline release run identified Built-in Retina Display and CX271 by
+name, placed a badge on each and placed the projection window at (-454,-1440),
+2560 × 1440 on CX271. Instrumented drag events reordered panels, entries and
+parts. The selected preview survived reordering and live navigation. The
+external output rendered the song, changed part, blacked out, switched to the
+independent preview, and detached. This run used one external monitor. Moving
+between two external targets, cable recovery, a physical projector and other
+operating systems remain unverified. The macOS-only direct dependencies use
+the locked Tauri bindings objc2 (MIT) and objc2-app-kit (MIT option) for
+localized screen names and AppKit frame coordinates at mixed DPI.
+
 ## Electron reference
 
 macOS arm64, Node 26.14.0, pnpm 10.33.0, Electron 45.6.1.
@@ -127,3 +164,62 @@ injected fault is part of the migration branch.
 - The probe verifies backend authorization, not the native WebView transport
   from a remote page. Remote navigation and CSP were not retested in a real
   WebView, and no new runtime tests were run on Intel macOS, Windows or Linux.
+
+## Tauri presentation prototype
+
+- On Apple Silicon (macOS 26.6.2), the uninstrumented `pnpm build` produced
+  and launched `PsalmOpen.app`. `pnpm verify` passed (9 frontend and 7 Rust
+  tests), as did strict OpenSpec validation.
+- A separate instrumented production package exercised the actual WKWebView UI
+  with outbound IP traffic blocked. It verified startup with only the operator,
+  explicit virtual output, wide and tall centered canvas fit, independent
+  preview and publish, live navigation and shortcut guards, blackout,
+  close/reopen with the latest live state (including blackout), PL/EN switching,
+  and app exit when closing the operator with audience output still open.
+  Audience calls to operator reads, diagnostics, mutation, window control,
+  and event emission were denied. The probe did not exercise startup failure
+  injection or native keyboard input from a physical keyboard.
+- A separate release-mode probe used Tauri's IPC dispatcher and mock WebView
+  runtime with the generated production ACL. It confirmed the operator/audience
+  split and denial for an unrelated local window and a non-app origin.
+- The presentation prototype has no new Intel macOS, Windows, Linux X11 or
+  Wayland build/runtime evidence. The earlier CI results above apply to the
+  foundation only. Physical projection and recognition remain in Electron.
+
+### macOS release launcher
+
+- On Apple Silicon (macOS 26.6.2), the initial `start` built the release,
+  a repeat kept the same process, and `restart` quit normally and reused
+  the release. CoreGraphics reported two visible windows belonging to one
+  PsalmOpen PID. Port 1420 had no listener after launch.
+- With both windows open and idle, a 5.1 s sample recorded 0.00% CPU at the
+  sampler's resolution and 197.5 MiB of summed RSS: 87.9 MiB for PsalmOpen
+  and approximately 109.6 MiB for four WebKit helpers. Helpers were attributed
+  by the app's macOS process coalition. RSS can include shared pages more
+  than once. This is an idle snapshot, not an energy measurement.
+
+## Offline song library prototype
+
+- On Apple Silicon (macOS 26.6.2), the release package built and started.
+  `pnpm verify` passed (9 frontend and 13 Rust tests), as did strict OpenSpec
+  validation. The SQLite runtime is bundled through MIT-licensed `rusqlite`
+  0.44.0; this avoids depending on platform SQLite or an external server.
+- An instrumented production package with outbound IP traffic blocked used a
+  temporary database. It loaded the bundled sample through the operator UI,
+  imported an original plain-text test file through the file-input path,
+  reimported without duplicates, searched without Polish diacritics, queued
+  a repeated chorus, and confirmed the actual audience changed only after
+  Publish. A second application launch found the imported book while the slide
+  queue returned to its initial state.
+- In the same run, importing 5,000 synthetic songs took 25 ms. Across 35
+  sequential search requests, the WebView-to-Rust round trip measured a
+  median of 1 ms and a 95th percentile of 2 ms. This includes IPC and query
+  time, excludes the UI debounce, and is not a result for a real VideoPsalm
+  collection or for other platforms.
+- No production VideoPsalm export was used. Compatibility beyond the
+  tested plain-text patterns, real user song ordering, and the library's
+  behavior on Intel macOS, Windows, and Linux are unverified.
+- A follow-up macOS WKWebView run queued all ten original sample songs
+  through the operator UI. The queue grew from 3 to 24 slides in click
+  order, with the original preview and audience frame unchanged throughout.
+  Selecting a queued slide and explicitly publishing it changed the audience.

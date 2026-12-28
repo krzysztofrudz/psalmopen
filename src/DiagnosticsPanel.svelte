@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Diagnostics } from "./diagnostics.svelte";
+  import type { Messages } from "./presentation/locale";
 
+  let { messages }: { messages: Messages } = $props();
   const desktop = new Diagnostics();
   const status = $derived(
-    desktop.error ? "Failed" : desktop.pending ? "Waiting" : desktop.info ? "Success" : "Ready",
+    desktop.error ? messages.failed : desktop.pending ? messages.waiting : desktop.info ? messages.success : messages.ready,
   );
   onMount(() => {
     void desktop.connect();
@@ -12,31 +14,26 @@
   });
 </script>
 
-<main>
-  <h1>{desktop.info?.name ?? "PsalmOpen"}</h1>
+<details>
+  <summary>{messages.diagnostics}</summary>
   <dl>
-    <dt>Version</dt><dd>{desktop.info?.version ?? "—"}</dd>
-    <dt>Operating system</dt><dd>{desktop.info?.platform ?? "—"}</dd>
-    <dt>CPU architecture</dt><dd>{desktop.info?.architecture ?? "—"}</dd>
+    <dt>{messages.version}</dt><dd>{desktop.info?.version ?? "—"}</dd>
+    <dt>{messages.platform}</dt><dd>{desktop.info?.platform ?? "—"}</dd>
+    <dt>{messages.architecture}</dt><dd>{desktop.info?.architecture ?? "—"}</dd>
   </dl>
   <button
     disabled={desktop.pending || (!desktop.ready && !desktop.error)}
     onclick={() => desktop.ready ? desktop.request() : desktop.connect()}
   >
-    {!desktop.ready && desktop.error ? "Retry connection" : "Get application information"}
+    {!desktop.ready && desktop.error ? messages.retry : messages.appInfo}
   </button>
-  <p role="status">IPC: {status} · Events received: {desktop.events}</p>
-  {#if desktop.error}<p role="alert">{desktop.error}</p>{/if}
-</main>
+  <p role="status">IPC: {status} · {messages.events}: {desktop.events}</p>
+  {#if desktop.error}<p role="alert">{messages.diagnosticError}</p>{/if}
+</details>
 
 <style>
-  :global(body) {
-    background: #101923;
-    color: #faf6ed;
-    font: 1rem/1.5 system-ui, sans-serif;
-    margin: 0;
-  }
-  main { max-width: 28rem; margin: auto; padding: 2rem; }
+  details { max-width: 28rem; }
+  summary { cursor: pointer; }
   dl {
     display: grid;
     grid-template-columns: 1fr auto;

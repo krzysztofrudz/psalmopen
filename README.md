@@ -46,6 +46,20 @@ Provision the system WebView before going offline. The installed app uses
 local assets and needs no Node, Cargo or development server. Test rendering,
 fonts and scaling on each target, including both Wayland and X11 on Linux.
 
+### macOS release shortcuts
+
+In this project's OpenCode session, use `/start-stack` to build or reuse the
+release and open the operator and Virtual Audience Display. Use `/stop-stack`
+to quit normally, `/restart-stack` to start a fresh presentation session, and
+`/stack-stats` for a five-second CPU/RSS sample of PsalmOpen and its WebKit
+helpers. The terminal equivalents are `python3 scripts/stack.py` followed by
+`start`, `stop`, `restart`, or `stats`.
+
+The launcher uses `pnpm build` when build inputs change; Vite and Node exit
+after the build. Starting while PsalmOpen is already running preserves its
+session instead of starting another instance. If you have closed only the
+audience window, use **Start** in the operator UI to reopen it without a restart.
+
 ## Quality checks
 
 Run `pnpm verify` for the following checks, or invoke them individually:
@@ -59,10 +73,101 @@ Run `pnpm verify` for the following checks, or invoke them individually:
 | `pnpm lint:rust` | Clippy for all crate targets, treating warnings as errors |
 | `pnpm format:check` | Check Rust formatting |
 
-In the main window, click **Get application information**. Check the
+In the main window, expand **Application diagnostics** and click
+**Get application information**. Check the
 package name, version, OS and CPU architecture, IPC success and a separate
 event count. Each successful request should add one event. Close the window
 and repeat offline with the packaged application.
+
+## Rehearse a presentation
+
+The operator window starts with a bundled sample deck. Select a slide to
+preview it, then use **Play queue preview** to put it on the live monitor and
+any open audience window. **Previous live** and **Next live** change the
+live slide without changing your preview. **Black out** masks the live
+output; **Restore output** shows the current live slide.
+
+Click **Start** to open the resizable **Virtual Audience Display**. It fits
+the complete 1920 × 1080 canvas within the window, using black padding as
+needed. Click **Detach** or close that window to end output. Starting again
+restores the latest live slide and blackout for the running session.
+Closing the operator window ends the session; relaunching resets the deck
+to its initial state.
+
+With the operator window focused, use ←/→ for live navigation, Enter to
+publish the preview and B to toggle blackout. These shortcuts do not
+override keys consumed by a focused control. Use **Polski / English**
+to change the interface language; the sample slides remain in Polish.
+
+The live panel distinguishes the current slide from the state of the
+virtual audience window, including blackout. **Bring audience forward**
+raises the named audience window so you can see the published frame.
+**Stop** clears playback to black while retaining the preview and open outputs.
+Use **Play queue preview** to resume from the queue. Turning blackout off alone does not resume playback.
+
+The packaged Tauri application runs offline. No Safari session, Python server
+or Swift service is needed. The screen strip shows detected monitors. Click
+**Identify displays** or a monitor name to show numbered badges for five
+seconds. Keep the operator display free. On an independent screen select
+**Live output** or **Preview**, or drag the matching source from the strip.
+Drag **Move** to a different free external monitor or use **Detach**.
+The map checks for display changes; reassign disconnected displays explicitly.
+**Received** indicates that the output webview acknowledged the frame.
+It cannot establish that a projector is powered on.
+
+Pinch on a panel to scale it, or use the space between panels or the
+workspace slider for global scale. The green outline shows the target.
+Hardware gesture delivery still needs a manual check. Use +/− or click the
+percentage to reset a panel. Drag a header to reorder, resize from the
+lower right, or focus the resize handle and press left/right. Hover over
+an icon or focus it with Tab to see its action. **×** hides the panel.
+Click its name under **Hidden panels** to bring it into view. When two or
+more panels are hidden, **Show all panels** restores them together, keeping
+their order, widths and zoom. This also works after restarting with all
+panels hidden. **Reset layout** restores the default layout instead.
+
+**Load rehearsal** appends songs, a welcome text and a reading. Select an
+entry to see its parts. Drag entries or parts, or use the arrow buttons;
+**Repeat** appends another occurrence and **Skip** omits one from navigation.
+The per-entry live button publishes without moving the working preview.
+Use **Remove** to delete a whole entry. Removing the live entry keeps its
+current frame, including blackout, until an explicit presentation action.
+Previous/next are disabled for that detached frame. The queue may be empty.
+
+### Use the offline song library
+
+Click a song title or **New text** to open one multiline editor. Separate
+slides with blank lines. Leave the title empty to use the first nonempty
+line (up to 64 characters). **Scripture** includes a supplied reference on
+each slide. **Full text** shows the entire draft. Use the slide picker below
+the editor to inspect the actual split, including automatic long-text splits.
+
+- **Save** creates a personal library copy. Existing titles are protected;
+  choose a different title to save a variation.
+- **Add to queue** appends the draft without saving or publishing.
+- **Live output** in the editor presents the chosen slide directly without
+  saving or adding an entry. Previous/next now navigate that frozen draft.
+  Further typing, searching and queue edits leave it unchanged. The footer
+  button always publishes the queue preview.
+
+In the operator panel, click **Load sample** to add ten original test
+songs, or **Import .json** to select a plain-text UTF-8 VideoPsalm songbook
+up to 8 MiB from your own files. Some legacy exports with unquoted keys
+and literal line breaks are supported. Compressed `.vpc`, agendas, Bible
+files and media are outside this importer.
+
+Search by title, song number or lyrics; Polish diacritics are optional.
+Click **Queue song** to append its slides without changing the preview or
+live output. Select any queued slide, or click **Preview** next to the confirmation.
+Use **Play queue preview** when it should go on air. Repeated parts are
+preserved when the export identifies their order; an unrecognized sequence
+is reported and uses the stored part order. Long parts are split across
+slides to keep them readable.
+
+The SQLite library lives in PsalmOpen's application data directory and
+survives restart. Importing the same songbook records again will not
+overwrite them. The current slide queue remains in memory and resets when
+you quit. No external songbooks are bundled or downloaded.
 
 ## IPC contracts
 

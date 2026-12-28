@@ -9,9 +9,9 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "create": false, "label": "main", "title": "PsalmOpen", "width": 560, "height": 520 }],
+    "windows": [{ "create": false, "label": "main", "title": "PsalmOpen — Operator", "width": 1170, "height": 760, "dragDropEnabled": false }],
     "security": {
-      "capabilities": ["main"],
+      "capabilities": ["main", "audience", "projection"],
       "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-src 'none'",
       "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; style-src 'self' 'unsafe-inline'"
     }

@@ -1,4 +1,179 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Slide {
+    pub id: u32,
+    pub entry: u32,
+    pub name: String,
+    pub omitted: bool,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum QueueEdit {
+    Remove {
+        entry: u32,
+    },
+    Move {
+        id: u32,
+        target: u32,
+        whole: bool,
+    },
+    Repeat {
+        id: u32,
+    },
+    Omit {
+        id: u32,
+    },
+    Text {
+        title: String,
+        body: String,
+        scripture: bool,
+    },
+    Rehearsal,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum Role {
+    Preview,
+    Live,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Screen {
+    pub key: String,
+    pub number: u32,
+    pub name: String,
+    pub operator: bool,
+    pub role: Option<Role>,
+    pub confirmed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum Routing {
+    Identify {
+        key: Option<String>,
+    },
+    Assign {
+        key: String,
+        role: Role,
+        source: Option<String>,
+    },
+    Detach {
+        key: Option<String>,
+    },
+    Preview {
+        id: u32,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum PresentationAction {
+    Draft {
+        title: String,
+        body: String,
+        scripture: bool,
+        index: u32,
+    },
+    Publish {
+        #[serde(rename = "slideId")]
+        slide_id: u32,
+    },
+    Previous,
+    Next,
+    Stop,
+    SetBlackout {
+        enabled: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum OutputStatus {
+    #[default]
+    Stopped,
+    Opening,
+    Active,
+    Unavailable,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct OperatorSnapshot {
+    pub revision: String,
+    pub live_slide: Slide,
+    pub can_previous: bool,
+    pub can_next: bool,
+    pub playing: bool,
+    pub confirmed: bool,
+    pub blackout: bool,
+    pub output: OutputStatus,
+    pub slide_count: u32,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct OperatorBootstrap {
+    pub deck: Vec<Slide>,
+    pub state: OperatorSnapshot,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AudienceSnapshot {
+    pub revision: String,
+    pub slide: Slide,
+    pub blackout: bool,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SongMatch {
+    pub id: String,
+    pub title: String,
+    pub book: String,
+    pub number: String,
+    pub author: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SongSearchPage {
+    pub songs: Vec<SongMatch>,
+    pub has_more: bool,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ImportSummary {
+    pub imported: u32,
+    pub duplicates: u32,
+    pub invalid: u32,
+    pub order_fallbacks: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct QueuedSong {
+    pub presentation: OperatorBootstrap,
+    pub first_slide_id: u32,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,8 +208,35 @@ mod tests {
             assert!(binding.contains(&format!("{field}: string")));
         }
         if let Some(dir) = std::env::var_os("PSALMOPEN_BINDINGS_OUT") {
-            AppInfo::export_all(&Config::default().with_out_dir(dir)).unwrap();
+            let config = Config::default().with_out_dir(dir);
+            AppInfo::export_all(&config).unwrap();
+            OperatorBootstrap::export_all(&config).unwrap();
+            AudienceSnapshot::export_all(&config).unwrap();
+            PresentationAction::export_all(&config).unwrap();
+            SongSearchPage::export_all(&config).unwrap();
+            ImportSummary::export_all(&config).unwrap();
+            QueuedSong::export_all(&config).unwrap();
+            QueueEdit::export_all(&config).unwrap();
+            Screen::export_all(&config).unwrap();
+            Routing::export_all(&config).unwrap();
         }
+    }
+
+    #[test]
+    fn presentation_contract_uses_tagged_actions_and_string_revisions() {
+        let action: PresentationAction =
+            serde_json::from_value(serde_json::json!({"kind": "publish", "slideId": 2})).unwrap();
+        let mut session = crate::presentation::Session::default();
+        session.apply(action).unwrap();
+        let operator = serde_json::to_value(session.operator()).unwrap();
+        assert_eq!(operator["liveSlide"]["id"], 2);
+        assert_eq!(operator["revision"], "1");
+        assert_eq!(operator["canNext"], true);
+        assert_eq!(operator["canPrevious"], true);
+        let audience = serde_json::to_value(session.audience()).unwrap();
+        assert_eq!(audience["slide"]["id"], 2);
+        assert_eq!(audience["revision"], "1");
+        assert_eq!(audience.as_object().unwrap().len(), 3);
     }
 
     #[test]
