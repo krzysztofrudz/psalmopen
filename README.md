@@ -1,16 +1,39 @@
 # PsalmOpen
 
+[![Latest release](https://img.shields.io/github/v/release/krzysztofrudz/psalmopen?label=latest%20release)](https://github.com/krzysztofrudz/psalmopen/releases/latest)
+
 PsalmOpen is an offline desktop application for presenting worship songs and
 readings. It uses Rust and Tauri 2 for the native application, Svelte 5 for
 the interface, and a local SQLite song library.
+
+## Download
+
+Choose a package from the [latest stable release](https://github.com/krzysztofrudz/psalmopen/releases/latest).
+
+| Platform | Download | Requirements |
+| --- | --- | --- |
+| macOS · Apple Silicon | [App ZIP](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-macos-arm64.zip) | macOS 14 or later |
+| macOS · Intel | [App ZIP](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-macos-x86_64.zip) | macOS 14 or later |
+| Windows · x64 | [Setup EXE](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-windows-x64-setup.exe) | WebView2 Runtime |
+| Linux · x64 | [Debian package](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-linux-amd64.deb) | GTK 3 and WebKitGTK 4.1 |
+
+Compare your download's SHA-256 hash with [SHA256SUMS.txt](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/SHA256SUMS.txt).
+The macOS apps are ad hoc signed and have no Apple notarization. The Windows
+installer has no publisher signature. Your operating system may ask you to
+confirm the source. Install the system runtime before going offline.
+
+To try PsalmOpen on one screen, open the app, select a slide, and click
+**Start** to open the Virtual Audience Display. Use **Go live** to send the
+previewed slide to that window. See [Rehearse a presentation](#rehearse-a-presentation)
+for the controls and song library.
+
+## Desktop development
 
 `develop` is the default branch and the target for regular pull requests.
 Promote verified changes from `develop` to `main` through a release pull
 request. `main` is reserved for stable releases. The archived Electron
 application and experiment notes are on `legacy/electron` at
 `v0.1.0-prototype`.
-
-## Desktop development
 
 Use Node 26.14.0 LTS (`.node-version`), pnpm 10.33.0 (`packageManager`) and
 rustup with Cargo on PATH. From the repository root, rustup selects Rust
