@@ -1,20 +1,26 @@
 # Desktop verification
 
-## GitLab CI
+## GitHub Actions
 
-The pipeline runs for `develop` and merge requests targeting `develop`.
-The Linux x86-64 Docker job uses the pinned Node, pnpm and Rust versions,
-installs the Tauri system dependencies, verifies generated IPC contracts,
-runs tests, lint, formatting and OpenSpec validation, and publishes the
-release binary and `.deb` as job artifacts.
+The workflow runs on pushes to `develop` and pull requests targeting
+`develop`. Jobs compile on native Linux x86-64, macOS Apple Silicon, macOS
+Intel and Windows x86-64 runners using the pinned tools. The Linux job
+verifies generated IPC contracts, tests, lint, formatting and OpenSpec, and
+uploads the release binary and `.deb` as job artifacts. CI does not launch
+a graphical session or publish a signed release.
 
-To enable the remaining native compile jobs, register shell runners with
-the tags `aarch64-apple-darwin`, `x86_64-apple-darwin`, and
-`x86_64-pc-windows-msvc`. Install the [documented prerequisites](../README.md#desktop-development),
-including pinned Node and rustup on the runner account's PATH, then set the
-GitLab CI/CD variable `PSALMOPEN_NATIVE_CI` to `true`. Each job checks its
-actual Rust host before compiling. CI does not launch a graphical session
-or publish a signed release.
+## Tauri cutover (2026-12-29)
+
+- A fresh `develop` clone on Apple Silicon macOS 26.6.2 passed frozen
+  pnpm installation, locked Cargo fetch and `pnpm verify`: 25 frontend tests,
+  26 Rust tests, synchronized IPC bindings, clean Svelte diagnostics, Clippy
+  and rustfmt. Strict OpenSpec validation passed five current items and one
+  archived change. Neither lockfile changed.
+- `pnpm dev` opened the native operator window. `pnpm build` produced
+  `PsalmOpen.app`, which opened the operator window from an isolated profile
+  and system-only PATH with outbound IP traffic blocked. A second offline
+  launch with `--virtual-audience` showed both windows, exercising the audience
+  snapshot and readiness handshake. No physical projector was used.
 
 ## Adaptive projection text
 

@@ -84,17 +84,12 @@ The project SHALL declare exact Rust, Node.js and pnpm versions and version both
 - **AND** `pnpm dev` launches the desktop application
 
 ### Requirement: Verify supported desktop builds
-The project SHALL automate compilation for Linux x86-64 in GitLab. The pipeline SHALL support additional native compilation jobs on registered macOS Apple Silicon, macOS Intel and Windows x86-64 runners, with separate results per target.
+The project SHALL automate compilation for macOS Apple Silicon, macOS Intel, Windows x86-64 and Linux x86-64 and report verification results separately by target.
 
 #### Scenario: Run continuous integration
-- **WHEN** the GitLab pipeline runs for `develop` or a merge request targeting it
-- **THEN** it checks formatting, lint, frontend diagnostics, Rust and frontend tests, contract synchronization, OpenSpec and the Linux desktop build
-- **AND** any failed check or enabled target fails the pipeline and identifies the failing step
-
-#### Scenario: Compile on additional native targets
-- **GIVEN** project runners are registered for the three additional native targets
-- **WHEN** the native CI matrix is enabled
-- **THEN** GitLab verifies the Rust host and compiles the desktop application on each matching native runner
+- **WHEN** the GitHub Actions workflow runs for `develop` or a pull request targeting it
+- **THEN** it checks formatting, lint, frontend diagnostics, Rust and frontend tests, contract synchronization, OpenSpec and all four desktop builds
+- **AND** any failed check or target fails the workflow and identifies the failing step
 
 #### Scenario: Report verification coverage
 - **WHEN** a target compiles but has no package or runtime test

@@ -67,10 +67,11 @@ Run `pnpm verify` for the following checks, or invoke them individually:
 | `pnpm lint:rust` | Clippy for all crate targets, treating warnings as errors |
 | `pnpm format:check` | Check Rust formatting |
 
-Run `openspec validate --all --strict` with OpenSpec 2.3.0. GitLab CI runs
-these checks on Linux x86-64 and retains the compiled binary and Debian
-package as job artifacts. See the [CI and platform verification record](docs/DESKTOP-VERIFICATION.md)
-for native runner setup and runtime coverage.
+Run `openspec validate --all --strict` with OpenSpec 2.3.0. GitHub Actions
+runs these checks on Linux x86-64, compiles all four desktop targets, and
+retains the Linux binary and Debian package as job artifacts. See the
+[CI and platform verification record](docs/DESKTOP-VERIFICATION.md) for
+runtime coverage.
 
 In the main window, expand **Application diagnostics** and click
 **Get application information**. Check the
