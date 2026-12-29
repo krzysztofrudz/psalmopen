@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
+          - runner: macos-15
             target: aarch64-apple-darwin
             bundle: app
             artifacts: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PsalmOpen.app.zip
