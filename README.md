@@ -4,8 +4,11 @@ PsalmOpen is an offline desktop application for presenting worship songs and
 readings. It uses Rust and Tauri 2 for the native application, Svelte 5 for
 the interface, and a local SQLite song library.
 
-Development takes place on `develop`. The archived Electron application and
-its experiment notes are on `legacy/electron` at `v0.1.0-prototype`.
+`develop` is the default branch and the target for regular pull requests.
+Promote verified changes from `develop` to `main` through a release pull
+request. `main` is reserved for stable releases. The archived Electron
+application and experiment notes are on `legacy/electron` at
+`v0.1.0-prototype`.
 
 ## Desktop development
 
@@ -35,7 +38,6 @@ webkit2gtk4.1-devel openssl-devel libxdo-devel libappindicator-gtk3-devel
 librsvg2-devel curl wget file`.
 
 ```sh
-git switch develop
 pnpm install --frozen-lockfile
 cargo fetch --locked --manifest-path src-tauri/Cargo.toml
 pnpm dev

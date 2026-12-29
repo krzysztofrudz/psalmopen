@@ -1,7 +1,8 @@
 # PsalmOpen
 
-- Develop PsalmOpen on `develop` with Rust, Tauri 2 and Svelte 5. Treat
-  `legacy/electron` as an archival reference.
+- Develop PsalmOpen on `develop` with Rust, Tauri 2 and Svelte 5. Target
+  routine pull requests at `develop`; reserve `main` for stable releases.
+  Treat `legacy/electron` as an archival reference.
 - Read `openspec/STATUS.md` and the relevant change before editing.
   Verify before checking off tasks and update documentation alongside behavior.
 - Write code, comments, documentation and commit messages in English.

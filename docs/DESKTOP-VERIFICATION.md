@@ -2,10 +2,12 @@
 
 ## GitHub Actions
 
-The workflow runs on pushes to `develop` and pull requests targeting
-`develop`. Jobs use the pinned tools. Linux, Windows and macOS Intel build
-natively. The Apple Silicon package is cross-compiled on an Intel macOS
-runner so packaging does not depend on Apple Silicon runner capacity.
+The workflow runs on pushes and pull requests targeting `develop` or `main`.
+Regular pull requests target `develop`; release pull requests target `main`
+and go through the same checks. Jobs use the pinned tools. Linux, Windows,
+and macOS Intel build natively. The Apple Silicon package is cross-compiled
+on an Intel macOS runner so packaging does not depend on Apple Silicon runner
+capacity.
 CI checks the executable architecture of each macOS package. The Linux job
 also verifies generated IPC contracts, tests, lint, formatting and OpenSpec.
 
