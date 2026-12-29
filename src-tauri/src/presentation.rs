@@ -12,6 +12,7 @@ const DEMO: &[(&str, &str)] = &[
 ];
 
 const MAX_QUEUE_SLIDES: usize = 5000;
+pub(crate) const SECTION_BREAK: &str = "\n---\n";
 
 pub struct Session {
     deck: Vec<Slide>,
@@ -60,7 +61,11 @@ impl Session {
     }
 
     pub fn enqueue(&mut self, title: &str, verses: &[String]) -> Result<u32, &'static str> {
-        let parts: Vec<_> = verses.iter().flat_map(|verse| slide_parts(verse)).collect();
+        let parts: Vec<_> = verses
+            .iter()
+            .map(String::as_str)
+            .filter(|verse| !verse.trim().is_empty())
+            .collect();
         if parts.is_empty() || self.deck.len() + parts.len() > MAX_QUEUE_SLIDES {
             return Err("Song is empty or the presentation queue is full");
         }
@@ -176,8 +181,9 @@ impl Session {
                 title,
                 body,
                 scripture,
+                split_on_blank_lines,
             } => {
-                let slides = draft(&title, &body, scripture, self.next_id)?;
+                let slides = draft(&title, &body, scripture, split_on_blank_lines, self.next_id)?;
                 if self.deck.len() + slides.len() > MAX_QUEUE_SLIDES {
                     return Err("Queue full");
                 }
@@ -206,6 +212,7 @@ impl Session {
                         "Każda rzecz ma swój czas, i każde przedsięwzięcie ma swój czas pod niebem."
                             .into(),
                     scripture: true,
+                    split_on_blank_lines: false,
                 })?;
                 self.enqueue(
                     "Wspólna droga",
@@ -272,9 +279,10 @@ impl Session {
                 title,
                 body,
                 scripture,
+                split_on_blank_lines,
                 index,
             } => {
-                let slides = draft(&title, &body, scripture, self.next_id)?;
+                let slides = draft(&title, &body, scripture, split_on_blank_lines, self.next_id)?;
                 let id = slides.get(index as usize).ok_or("Unknown draft slide")?.id;
                 self.next_id += slides.len() as u32;
                 self.detached = slides;
@@ -312,7 +320,7 @@ pub fn draft_title(title: &str, body: &str) -> String {
     if title.trim().is_empty() {
         body.trim()
             .lines()
-            .next()
+            .find(|line| !line.trim().is_empty() && line.trim() != SECTION_BREAK.trim())
             .unwrap_or_default()
             .trim()
             .chars()
@@ -323,73 +331,56 @@ pub fn draft_title(title: &str, body: &str) -> String {
     }
 }
 
+pub(crate) fn text_sections(body: &str, split_on_blank_lines: bool) -> Vec<String> {
+    let body = body.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<_> = body
+        .lines()
+        .map(|line| if line.trim().is_empty() { "" } else { line })
+        .collect();
+    lines
+        .split(|line| {
+            line.trim() == SECTION_BREAK.trim() || (split_on_blank_lines && line.is_empty())
+        })
+        .map(|part| part.join("\n").trim().to_owned())
+        .filter(|section| !section.is_empty())
+        .collect()
+}
+
 pub fn draft(
     title: &str,
     body: &str,
     scripture: bool,
+    split_on_blank_lines: bool,
     first: u32,
 ) -> Result<Vec<Slide>, &'static str> {
     if body.len() > 128 * 1024 || title.chars().count() > 160 || body.trim().is_empty() {
         return Err("Invalid text");
     }
     let name = draft_title(title, body);
-    let mut slides = Vec::new();
-    let mut lines = Vec::new();
-    for line in body.lines().chain([""]) {
-        if !line.trim().is_empty() {
-            lines.push(line);
-            continue;
-        }
-        if lines.is_empty() {
-            continue;
-        }
-        for part in slide_parts(&lines.join("\n")) {
-            if slides.len() >= MAX_QUEUE_SLIDES {
-                return Err("Too many slides");
-            }
-            slides.push(Slide {
-                id: first + slides.len() as u32,
-                entry: first,
-                name: name.clone(),
-                omitted: false,
-                title: format!("{name} · {}", slides.len() + 1),
-                text: if scripture && !title.trim().is_empty() {
-                    format!("{part}\n\n{name}")
-                } else {
-                    part.into()
-                },
-            });
-        }
-        lines.clear();
+    let sections = text_sections(body, split_on_blank_lines);
+    if sections.is_empty() {
+        return Err("Invalid text");
     }
-    Ok(slides)
-}
-
-fn slide_parts(mut text: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    while !text.trim().is_empty() {
-        text = text.trim();
-        let length = text
-            .char_indices()
-            .nth(360)
-            .map_or(text.len(), |(offset, _)| offset);
-        let lines = text
-            .match_indices('\n')
-            .nth(7)
-            .map_or(text.len(), |(offset, _)| offset);
-        let limit = length.min(lines);
-        let end = if length < lines {
-            text[..limit]
-                .rfind(char::is_whitespace)
-                .filter(|end| *end > 0)
-                .unwrap_or(limit)
-        } else {
-            limit
-        };
-        parts.push(text[..end].trim_end());
-        text = &text[end..];
+    if sections.len() > MAX_QUEUE_SLIDES {
+        return Err("Too many slides");
     }
-    parts
+    let with_reference = scripture && !title.trim().is_empty();
+    Ok(sections
+        .into_iter()
+        .enumerate()
+        .map(|(index, section)| Slide {
+            id: first + index as u32,
+            entry: first,
+            name: name.clone(),
+            omitted: false,
+            title: format!("{name} · {}", index + 1),
+            text: if with_reference {
+                format!("{section}\n\n{name}")
+            } else {
+                section
+            },
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -398,27 +389,35 @@ mod tests {
 
     #[test]
     fn preview_queue_and_direct_play_use_identical_untitled_slides() {
-        let body = format!("  Łaska i pokój\r\nDruga linia\r\n \r\n{}", "ą".repeat(370));
-        let preview = draft("", &body, false, 1).unwrap();
-        assert_eq!(preview.len(), 3);
+        let long = "ą".repeat(370);
+        let body =
+            format!("  Łaska i pokój\r\nDruga linia\r\n\r\nDalszy tekst\r\n{long}\r\n---\r\nNext");
+        let preview = draft("", &body, false, false, 1).unwrap();
+        assert_eq!(preview.len(), 2);
         assert_eq!(preview[0].name, "Łaska i pokój");
+        assert_eq!(
+            preview[0].text,
+            format!("Łaska i pokój\nDruga linia\n\nDalszy tekst\n{long}")
+        );
         let mut session = Session::default();
         session
             .apply(PresentationAction::Draft {
                 title: String::new(),
                 body: body.clone(),
                 scripture: false,
-                index: 1,
+                split_on_blank_lines: false,
+                index: 0,
             })
             .unwrap();
         assert_eq!(session.deck().len(), 3);
-        assert_eq!(session.audience().slide.text, preview[1].text);
+        assert_eq!(session.audience().slide.text, preview[0].text);
         let revision = session.audience().revision;
         session
             .edit(QueueEdit::Text {
                 title: String::new(),
                 body,
                 scripture: false,
+                split_on_blank_lines: false,
             })
             .unwrap();
         for (queued, expected) in session.deck()[3..].iter().zip(&preview) {
@@ -427,12 +426,46 @@ mod tests {
         }
         assert_eq!(session.audience().revision, revision);
         session.apply(PresentationAction::Next).unwrap();
-        assert_eq!(session.audience().slide.text, preview[2].text);
+        assert_eq!(session.audience().slide.text, preview[1].text);
         assert!(!session.operator().can_next);
         session
             .apply(PresentationAction::Publish { slide_id: 1 })
             .unwrap();
         assert_eq!(session.audience().slide.id, 1);
+    }
+
+    #[test]
+    fn blank_lines_split_drafts_only_when_requested() {
+        let body = "Pierwszy\r\n \r\nDrugi";
+        let keep = draft("J 1,1", body, true, false, 1).unwrap();
+        assert_eq!(keep.len(), 1);
+        assert_eq!(keep[0].text, "Pierwszy\n\nDrugi\n\nJ 1,1");
+
+        let split = draft("Song", body, false, true, 1).unwrap();
+        assert_eq!(split.len(), 2);
+        assert_eq!(split[0].text, "Pierwszy");
+        assert_eq!(split[1].text, "Drugi");
+    }
+
+    #[test]
+    fn consecutive_blank_lines_are_spacing_and_only_a_marker_starts_a_part() {
+        let body = "First\r\n \r\n\r\nStill first\r\n---\r\nSecond\n\n\n\nLast";
+        let slides = draft("Song", body, false, false, 1).unwrap();
+        assert_eq!(slides.len(), 2);
+        assert_eq!(slides[0].text, "First\n\n\nStill first");
+        assert_eq!(slides[1].text, "Second\n\n\n\nLast");
+        assert_eq!(draft("Song", body, true, true, 1).unwrap().len(), 4);
+        assert!(draft("", "---\n---", false, false, 1).is_err());
+    }
+
+    #[test]
+    fn a_blank_line_does_not_push_a_full_text_paragraph_off_the_slide() {
+        let mut lines: Vec<_> = (1..=8).map(|index| format!("Line {index}")).collect();
+        lines.insert(4, String::new());
+        let body = lines.join("\n");
+        let slides = draft("", &body, false, false, 1).unwrap();
+        assert_eq!(slides.len(), 1);
+        assert_eq!(slides[0].text, body);
     }
 
     #[test]
@@ -443,6 +476,7 @@ mod tests {
                 title: "J 1,1".into(),
                 body: "Pierwszy\n\nDrugi".into(),
                 scripture: true,
+                split_on_blank_lines: true,
             })
             .unwrap();
         session
@@ -476,13 +510,14 @@ mod tests {
     #[test]
     fn invalid_drafts_are_non_destructive() {
         let mut session = Session::default();
-        assert!(draft("", "  \r\n ", false, 1).is_err());
+        assert!(draft("", "  \r\n ", false, false, 1).is_err());
         assert!(
             session
                 .apply(PresentationAction::Draft {
                     title: String::new(),
                     body: "one".into(),
                     scripture: false,
+                    split_on_blank_lines: false,
                     index: 1,
                 })
                 .is_err()
@@ -589,15 +624,28 @@ mod tests {
     }
 
     #[test]
-    fn splits_long_sections_on_valid_boundaries() {
-        let long = (0..15)
+    fn keeps_long_drafts_and_stored_verses_on_single_slides() {
+        let long = (0..17)
             .map(|_| "Zażółć gęślą jaźń")
             .collect::<Vec<_>>()
             .join("\n");
-        let parts = slide_parts(&long);
-        assert_eq!(parts.len(), 2);
-        assert_eq!(parts.join("\n"), long);
-        assert_eq!(slide_parts(&"ł".repeat(400)).join(""), "ł".repeat(400));
+        let unbroken = "ł".repeat(400);
+        let draft = draft("", &format!("{long}\n---\n{unbroken}"), false, false, 1).unwrap();
+        assert_eq!(draft.len(), 2);
+        assert_eq!(draft[0].text, long);
+        assert_eq!(draft[1].text, unbroken);
+
+        let mut session = Session::default();
+        let first = session
+            .enqueue("Song", &[long.clone(), unbroken.clone()])
+            .unwrap();
+        session
+            .apply(PresentationAction::Publish { slide_id: first })
+            .unwrap();
+        assert_eq!(session.audience().slide.text, long);
+        session.apply(PresentationAction::Next).unwrap();
+        assert_eq!(session.audience().slide.text, unbroken);
+        assert!(!session.operator().can_next);
     }
 
     #[test]

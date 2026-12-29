@@ -1,4 +1,5 @@
 import { mount } from "svelte";
+import "./presentation/theme.css";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import OperatorView from "./presentation/OperatorView.svelte";
 import AudienceView from "./presentation/AudienceView.svelte";

@@ -2,9 +2,9 @@
   import type { Slide } from "../types/generated/Slide";
   import type { QueueEdit } from "../types/generated/QueueEdit";
   import type { Messages } from "./locale";
-  let {deck,text,selected,live,available,select,play,edit}:{
+  let {deck,text,selected,live,available,select,openPreview,edit}:{
     deck:Slide[]; text:Messages; selected?:number; live?:number; available:boolean;
-    select:(id:number)=>void; play:(id:number)=>void; edit:(edit:QueueEdit)=>void;
+    select:(id:number)=>void; openPreview:(id:number)=>void; edit:(edit:QueueEdit)=>void;
   }=$props();
   const groups=$derived.by(()=>{
     const result:Slide[][]=[];
@@ -14,8 +14,8 @@
     }
     return result.map(group=>{
       const chosen=group.find(s=>s.id===selected);
-      return {group,first:group[0],current:group.find(s=>s.id===live),chosen,
-        playable:chosen&&!chosen.omitted?chosen:group.find(s=>!s.omitted)};
+      const preview = chosen ?? group.find(s=>!s.omitted) ?? group[0];
+      return {group,first:group[0],current:group.find(s=>s.id===live),chosen,preview};
     });
   });
   let drag:{id:number;whole:boolean}|undefined;
@@ -42,13 +42,14 @@
 {/snippet}
 {#if !groups.length}<small>{text.emptyQueue}</small>{/if}
 <ol>
-  {#each groups as {group,first,current,chosen,playable},i (first.entry)}
+  {#each groups as {group,first,current,chosen,preview},i (first.entry)}
     <li class={{current:!!current, target:targetEntry===first.entry}}
       ondragover={e=>{if(drag?.whole){e.preventDefault();targetEntry=first.entry;}}}
       ondrop={e=>drop(e,first.id,true)}>
       <div role="group" draggable="true" ondragstart={e=>grab(e,first.id,true)} ondragend={()=>{drag=undefined;targetEntry=undefined;}}>
-        <button class="name" aria-pressed={!!chosen} onclick={()=>select(first.id)}>⠿ {i+1}. {first.name}</button>
-        <button disabled={!available||!playable} onclick={()=>playable&&play(playable.id)}>▶ {text.live}</button>
+        <button class="name" aria-pressed={!!chosen} onclick={()=>select(preview.id)}>⠿ {i+1}. {first.name}</button>
+        <button class="preview" aria-label={`${text.showPreview}: ${first.name}`}
+          onclick={()=>openPreview(preview.id)}>{text.showPreview}</button>
         {@render arrows(first.id,groups[i-1]?.first.id,groups[i+1]?.first.id,true)}
         <button disabled={!available} aria-label={`${text.remove}: ${first.name}`}
           onclick={()=>edit({kind:"remove",entry:first.entry})}>{text.remove}</button>
@@ -77,11 +78,11 @@
 <style>
   ol { padding:0; margin:0; list-style:none; }
   ol ol { padding-left:.65em; font-size:.86em; }
-  li { margin:.3em 0; padding:.22em; border-left:2px solid #35485b; }
-  .current { border-color:#ffd48b; }
-  .target { outline:2px solid #83dfc8; }
-  small { color:#ffd48b; }
+  li { margin:.3em 0; padding:.22em; border-left:2px solid var(--panel-border); }
+  .current { border-color:var(--live); }
+  .target { outline:2px solid var(--accent); }
+  small { color:var(--live); }
   div { display:flex; flex-wrap:wrap; gap:.3em; align-items:center; cursor:grab; }
   .name { flex:1 1 7em; text-align:left; }
-  button[aria-pressed=true] { border-color:#83dfc8; color:#83dfc8; }
+  div .preview { border-color:var(--accent-border); color:var(--accent); }
 </style>

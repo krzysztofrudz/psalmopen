@@ -6,6 +6,8 @@ The current operator view uses a fixed grid with a binary enlarge mode. It is ha
 
 ## What Changes
 
+- Add a locally remembered Light, Dark or System appearance for the operator toolbar and workspace, preserving the existing dark palette and fixed projection colors.
+
 - Replace binary enlargement with continuous workspace and individual panel zoom. Keep panels in an adaptive layout, with rearranging, resizing, adding, removing, and local layout restore.
 - Build a meeting queue of songs, manual text, and Scripture excerpts. Reorder entries by drag and drop; choose and repeat individual verses and choruses.
 - Distinguish the queued, previewed, and live items. Provide explicit Play, Stop, and Blackout, with visible feedback about the audience output.

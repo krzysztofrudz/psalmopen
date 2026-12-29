@@ -25,3 +25,7 @@
 
 - [x] 5.1 Consolidate input and library selection in a single editor. Verify accent-insensitive search, whole-text and slide previews and independent save, queue and direct playback for untitled text.
 - [x] 5.2 Verify drag and removal through an empty queue, preserving active playback and tile controls.
+
+## 6. Operator appearance
+
+- [x] 6.1 Implement and verify the localized, persistent Light, Dark and System toolbar control, semantic CSS colors, readable state contrast and unchanged layout and projection during switching.

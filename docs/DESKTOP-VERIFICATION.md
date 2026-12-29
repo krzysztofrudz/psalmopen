@@ -1,6 +1,48 @@
 # Desktop verification
 
+## Adaptive projection text
+
+On Apple Silicon macOS, `pnpm verify` passed (25 TypeScript tests, 26 Rust
+tests, clean Svelte diagnostics, Clippy, formatting and bindings checks).
+`pnpm build` produced `PsalmOpen.app`, and `openspec validate --all --strict`
+passed all seven items.
+
+An isolated native `WKWebView` rendered the production Svelte canvases at
+different viewport sizes and compared logical font sizes and grapheme
+rectangles. The checks covered 11 lines at 1920 × 1080 and 1200 × 900,
+wrapped Polish text, an unbroken run, blank lines, and the 1 px fallback
+with 1000 lines. Selecting a different inspection target kept Live
+unchanged until publication; blackout and return to a short slide restored
+the expected display. Rust tests exercised physical display mode and frame
+token changes with simulated geometry, and retained authored boundaries
+through draft preview, queueing and navigation. These checks do not cover
+physical projectors, cable recovery on hardware, or the Windows webview.
+
+On the external CX271 (2560 × 1440), a native AppKit check reproduced the
+floating window below the macOS menu bar and status icons (layers 24 and 25).
+The corrected window level (26) filled the display above both layers; the
+identify badge (27) stayed above it. Neither test window took keyboard focus.
+The existing PsalmOpen session was left running during the check. The
+corrected Tauri bundle built successfully.
+
 ## Native worship workspace
+
+An isolated offline macOS release switched between Light, Dark and System
+with a draft open and a zoomed queue. The editor, preview and live canvases
+kept their text, dimensions, transforms and colors. The saved layout and
+draft were unchanged. The virtual audience reported one welcome frame per
+launch with the original colors. System matched the current webview setting;
+a simulated media query change exercised live updates. No system preference
+or physical display was changed. Light persisted after relaunch when the
+test allowed 1.8 seconds for WebKit storage; an immediate automated exit
+had lost the last writes. Both palettes passed automated contrast checks.
+
+An isolated offline macOS release test queued a two-slide draft, selected
+its title, and used Show in preview to reopen the hidden Preview panel.
+The second slide remained previewable when skipped, and Go live was disabled
+in both the Preview panel and footer. After including it again, Go live in
+the Preview panel published that exact slide. The virtual audience reported
+only the initial welcome and the explicitly published slide.
 
 An isolated offline macOS release test checked the hide button's minimum
 32 × 32 target and Polish focus tooltip, reopened a panel at 110% zoom,

@@ -33,6 +33,8 @@ pub enum QueueEdit {
         title: String,
         body: String,
         scripture: bool,
+        #[serde(rename = "splitOnBlankLines")]
+        split_on_blank_lines: bool,
     },
     Rehearsal,
 }
@@ -45,6 +47,13 @@ pub enum Role {
     Live,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CanvasSize {
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Screen {
@@ -54,6 +63,7 @@ pub struct Screen {
     pub operator: bool,
     pub role: Option<Role>,
     pub confirmed: bool,
+    pub canvas: Option<CanvasSize>,
 }
 
 #[derive(Deserialize)]
@@ -84,6 +94,8 @@ pub enum PresentationAction {
         title: String,
         body: String,
         scripture: bool,
+        #[serde(rename = "splitOnBlankLines")]
+        split_on_blank_lines: bool,
         index: u32,
     },
     Publish {
@@ -137,6 +149,14 @@ pub struct AudienceSnapshot {
     pub revision: String,
     pub slide: Slide,
     pub blackout: bool,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectionFrame {
+    pub snapshot: AudienceSnapshot,
+    pub canvas: CanvasSize,
+    pub token: String,
 }
 
 #[derive(Serialize)]
@@ -212,6 +232,7 @@ mod tests {
             AppInfo::export_all(&config).unwrap();
             OperatorBootstrap::export_all(&config).unwrap();
             AudienceSnapshot::export_all(&config).unwrap();
+            ProjectionFrame::export_all(&config).unwrap();
             PresentationAction::export_all(&config).unwrap();
             SongSearchPage::export_all(&config).unwrap();
             ImportSummary::export_all(&config).unwrap();

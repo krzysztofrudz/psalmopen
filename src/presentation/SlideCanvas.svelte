@@ -1,64 +1,96 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Slide } from "../types/generated/Slide";
+  import { countingLineHeight, measureSlide, normalizeSlideText, referenceCanvas, slideTextWidth, type CanvasDimensions } from "./slide-layout";
 
-  let { slide, blackout = false }: { slide?: Slide; blackout?: boolean } = $props();
+  let { slide, blackout = false, dimensions = referenceCanvas }: {
+    slide?: Slide;
+    blackout?: boolean;
+    dimensions?: CanvasDimensions;
+  } = $props();
   let viewport: HTMLDivElement;
-  let scale = $state(0);
-  let lyrics = $state<HTMLParagraphElement>();
+  let probe = $state<HTMLParagraphElement>();
+  let counter = $state<HTMLParagraphElement>();
+  let viewportWidth = $state(0);
+  let viewportHeight = $state(0);
+  let fontRevision = $state(0);
 
-  $effect(() => {
-    const node = lyrics;
-    if (!node || !slide?.text) return;
-    let low = 24;
-    let high = 92;
-    while (low < high) {
-      const size = Math.ceil((low + high) / 2);
-      node.style.fontSize = `${size}px`;
-      if (node.offsetHeight <= 1000) low = size;
-      else high = size - 1;
-    }
-    node.style.fontSize = `${low}px`;
+  const scale = $derived(Math.min(viewportWidth / dimensions.width, viewportHeight / dimensions.height));
+  const layout = $derived.by(() => {
+    // Track font changes as well as slide identity; the probes are never visible.
+    void fontRevision;
+    if (blackout || !slide || !probe || !counter) return undefined;
+    const text = normalizeSlideText(slide.text);
+    return { text, ...measureSlide(probe, counter, text, dimensions) };
   });
 
   onMount(() => {
     const fit = () => {
-      scale = Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080);
+      viewportWidth = viewport.clientWidth;
+      viewportHeight = viewport.clientHeight;
     };
     const observer = new ResizeObserver(fit);
     observer.observe(viewport);
     fit();
-    return () => observer.disconnect();
+
+    let disposed = false;
+    const updateFonts = () => { if (!disposed) fontRevision++; };
+    void document.fonts.ready.then(updateFonts);
+    document.fonts.addEventListener("loadingdone", updateFonts);
+    document.fonts.addEventListener("loadingerror", updateFonts);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", updateFonts);
+      document.fonts.removeEventListener("loadingerror", updateFonts);
+    };
   });
 </script>
 
 <div class="viewport" bind:this={viewport}>
-  <div class="canvas" style:transform={`translate(-50%, -50%) scale(${scale})`}>
-    {#if slide && !blackout}<p lang="pl" bind:this={lyrics}>{slide.text}</p>{/if}
+  <div class="measurement" aria-hidden="true">
+    <p lang="pl" bind:this={probe}></p>
+    <p lang="pl" bind:this={counter} style:line-height={`${countingLineHeight}px`}></p>
+  </div>
+  <div class="canvas" style:width={`${dimensions.width}px`} style:height={`${dimensions.height}px`}
+    style:transform={`translate(-50%, -50%) scale(${scale})`}>
+    {#if layout}
+      <p class="lyrics" lang="pl" style:width={`${slideTextWidth(dimensions.width)}px`}
+        style:font-size={`${layout.font}px`}
+        style:transform={`translate(-50%, -50%) scale(${layout.scale})`}>{layout.text}</p>
+    {/if}
   </div>
 </div>
 
 <style>
-  .viewport { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  .viewport { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--slide-background); color-scheme: dark; }
   .canvas {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 1920px;
-    height: 1080px;
-    display: grid;
-    place-items: center;
-    color: #faf6ed;
-    background: #000;
+    color: var(--slide-text);
+    background: var(--slide-background);
   }
+  .measurement {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .lyrics { position: absolute; top: 50%; left: 50%; }
   p {
     box-sizing: border-box;
     margin: 0;
-    padding: 100px;
-    max-width: 100%;
     text-align: center;
-    white-space: pre-wrap;
+    white-space: break-spaces;
     overflow-wrap: anywhere;
-    font: 600 92px/1.2 system-ui, sans-serif;
+    hyphens: none;
+    tab-size: 8;
+    direction: ltr;
+    text-rendering: geometricPrecision;
+    font: 600 92px/1.25 system-ui, sans-serif;
   }
 </style>

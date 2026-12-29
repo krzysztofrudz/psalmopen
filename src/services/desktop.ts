@@ -5,6 +5,7 @@ import type { AudienceSnapshot } from "../types/generated/AudienceSnapshot";
 import type { OperatorBootstrap } from "../types/generated/OperatorBootstrap";
 import type { OperatorSnapshot } from "../types/generated/OperatorSnapshot";
 import type { PresentationAction } from "../types/generated/PresentationAction";
+import type { ProjectionFrame } from "../types/generated/ProjectionFrame";
 import type { ImportSummary } from "../types/generated/ImportSummary";
 import type { QueuedSong } from "../types/generated/QueuedSong";
 import type { SongSearchPage } from "../types/generated/SongSearchPage";
@@ -43,11 +44,11 @@ async function subscribe<T>(name: string, receive: (event: Event<T>) => void) {
 export const loadOperator = () => invoke<OperatorBootstrap>("operator_bootstrap");
 export const editQueue = (edit: QueueEdit) => invoke<OperatorBootstrap>("edit_queue", { edit });
 export const songText = (id: string) => invoke<string>("song_text", { id });
-export const previewText = (title: string, body: string, scripture: boolean) =>
-  invoke<Slide[]>("preview_text", { title, body, scripture });
+export const previewText = (draft: { title: string; body: string; scripture: boolean; splitOnBlankLines: boolean }) =>
+  invoke<Slide[]>("preview_text", draft);
 export const screens = () => invoke<Screen[]>("screens");
 export const route = (command: Routing) => invoke<void>("route", { command });
-export const outputFrame = (shown: string | null) => invoke<AudienceSnapshot | null>("output_frame", { shown });
+export const outputFrame = (shown: string | null) => invoke<ProjectionFrame | null>("output_frame", { shown });
 export const readOperator = () => invoke<OperatorSnapshot>("operator_snapshot");
 export const onOperatorChanged = (receive: () => void) => subscribe<null>("operator-changed", receive);
 export const sendPresentationAction = (action: PresentationAction) =>
@@ -59,7 +60,8 @@ export const searchSongs = (query: string, offset = 0) =>
   invoke<SongSearchPage>("search_songs", { query, offset });
 export const importSongbook = (source: string | null) =>
   invoke<ImportSummary>("import_songbook", { source });
-export const saveSong = (title: string, lyrics: string) => invoke<SongMatch>("save_song", { title, lyrics });
+export const saveSong = (title: string, lyrics: string, splitOnBlankLines: boolean) =>
+  invoke<SongMatch>("save_song", { title, lyrics, splitOnBlankLines });
 export const enqueueSong = (id: string) => invoke<QueuedSong>("enqueue_song", { id });
 
 export const readAudience = () =>

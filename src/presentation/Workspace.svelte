@@ -4,7 +4,7 @@
   import { neighbor, reveal } from "./panels";
   const keys = ["library","queue","preview","live"] as const;
   type Key = typeof keys[number];
-  let {text, children}: {text: Messages; children: Snippet<[Key]>} = $props();
+  let {text, children}: {text: Messages; children: Snippet<[Key, (key: Key) => Promise<void>]>} = $props();
   const storage = "psalmopen.layout.v1";
   const defaults = () => ({scale:1, panels:keys.map(key => ({key,scale:1,width:.5,hidden:false}))});
   const clamp = (n:number, min=.65, max=1.8) => Math.min(max,Math.max(min,n));
@@ -33,12 +33,15 @@
   function dismiss() { tip=undefined; }
   async function show(key?:Key) {
     const first = key ?? layout.panels[0].key;
-    reveal(layout.panels,key);
-    save();
+    const restoring = hidden.some(panel=>!key || panel.key===key);
+    if (restoring) {
+      reveal(layout.panels,key);
+      save();
+    }
     await tick();
     const node=workspace.querySelector<HTMLElement>(`[data-panel="${first}"]`);
-    node?.focus({preventScroll:true});
-    node?.scrollIntoView({block:"start"});
+    if (restoring) node?.focus({preventScroll:true});
+    node?.scrollIntoView({block:"start", inline:"nearest"});
   }
   let workspace: HTMLDivElement;
   let highlighted = $state("");
@@ -161,7 +164,7 @@
           <button class="hide" aria-label={text.hide} onclick={()=>{dismiss();panel.hidden=true;save();}}>×</button>
         </div>
       </header>
-      {@render children(panel.key)}
+      {@render children(panel.key, show)}
       <button class="resize" aria-label={text.resize} onpointerdown={e=>resize(e,panel.key)}
         onkeydown={e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.stopPropagation();panel.width=clamp(panel.width+(e.key==="ArrowLeft"?-.03:.03),.2,2.4);}}}>◢</button>
     </section>
@@ -169,22 +172,22 @@
 </div>
 <style>
   .workspace { flex:1; min-height:0; display:flex; flex-wrap:wrap; align-items:flex-start; align-content:flex-start; overflow:auto; overflow-anchor:none; padding:10px; gap:10px; }
-  section { position:relative; box-sizing:border-box; min-width:0; background:#172330; padding:.75em .75em 1.5em; border:1px solid #35485b; border-radius:.6rem; overflow-wrap:anywhere; }
-  .glow { outline:2px solid #55eba0; outline-offset:-2px; }
+  section { position:relative; box-sizing:border-box; min-width:0; background:var(--panel); padding:.75em .75em 1.5em; border:1px solid var(--panel-border); border-radius:.6rem; overflow-wrap:anywhere; }
+  .glow { outline:2px solid var(--highlight); outline-offset:-2px; }
   header,.zoom { display:flex; gap:.3em; align-items:center; flex-wrap:wrap; }
   .zoom { padding-inline:.8rem; font-size:.85rem; }
   .zoom strong { margin-left:.5rem; }
-  .zoom .restore { color:#83dfc8; border-color:#518b83; }
-  .zoom .all { background:#83dfc8; color:#101923; font-weight:650; }
+  .zoom .restore { color:var(--accent); border-color:var(--accent-border); }
+  .zoom .all { background:var(--accent); color:var(--on-accent); font-weight:650; }
   header { cursor:grab; user-select:none; margin-bottom:.7em; }
   header strong { margin-right:auto; }
   .controls { display:flex; gap:3px; flex-wrap:wrap; margin-left:auto; }
   .controls button { min-width:32px; min-height:32px; font-size:clamp(18px,1.15em,24px); padding:0; line-height:1; }
   .controls .percent { font-size:.85rem; min-width:48px; }
-  .controls button:enabled:hover,.zoom .restore:hover { background:#35485b; }
-  .controls .hide:enabled:hover { background:#813e42; }
+  .controls button:enabled:hover,.zoom .restore:hover { background:var(--control-hover); }
+  .controls .hide:enabled:hover { background:var(--danger-hover); }
   section { padding-bottom:max(32px,1.5em); }
-  section .resize { position:absolute; bottom:0; right:0; width:32px; height:32px; font-size:18px; padding:0; background:transparent; color:#83dfc8; cursor:ew-resize; border:none; touch-action:none; }
-  [role=tooltip] { position:fixed; z-index:100; pointer-events:none; transform:translateX(-50%); width:max-content; max-width:260px; background:#f5f8fa; color:#101923; padding:6px 10px; border-radius:6px; font-size:14px; box-shadow:0 2px 10px #0006; }
+  section .resize { position:absolute; bottom:0; right:0; width:32px; height:32px; font-size:18px; padding:0; background:transparent; color:var(--accent); cursor:ew-resize; border:none; touch-action:none; }
+  [role=tooltip] { position:fixed; z-index:100; pointer-events:none; transform:translateX(-50%); width:max-content; max-width:260px; background:var(--tooltip); color:var(--tooltip-text); padding:6px 10px; border-radius:6px; font-size:14px; box-shadow:0 2px 10px var(--tooltip-shadow); }
   [role=tooltip].above { transform:translate(-50%,-100%); }
 </style>

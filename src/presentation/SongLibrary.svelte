@@ -181,21 +181,21 @@
 </section>
 
 <style>
-  section { min-width: 0; border-bottom: 1px solid #354354; margin-bottom: .85rem; padding-bottom: .85rem; }
+  section { min-width: 0; border-bottom: 1px solid var(--divider); margin-bottom: .85rem; padding-bottom: .85rem; }
   input:not([type="file"]) {
-    box-sizing: border-box; width: 100%; padding: .5rem; border: 1px solid #526478; border-radius: .35rem;
-    background: #101923; color: #faf6ed; font: inherit;
+    box-sizing: border-box; width: 100%; padding: .5rem; border: 1px solid var(--field-border); border-radius: .35rem;
+    background: var(--field); color: var(--text); font: inherit;
   }
   .tools { display: flex; flex-wrap: wrap; gap: .35em; margin: .45em 0; }
   .tools button, li button { font-size: .9em; }
-  .tools .new { color: #83dfc8; }
+  .tools .new { color: var(--accent); }
   ul { margin: .55rem 0 0; padding: 0; max-height: 13rem; overflow: auto; list-style-type: none; }
   li { padding: .45rem 0; display: flex; justify-content: space-between; align-items: center; gap: .55rem; }
-  li + li { border-top: 1px solid #354354; }
+  li + li { border-top: 1px solid var(--divider); }
   li button { flex-shrink: 0; }
   li .identity { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align:left; background:transparent; border-color:transparent; }
-  li .identity:hover { background:#223141; }
-  small { display: block; color: #bac9d8; }
+  li .identity:hover { background:var(--control); }
+  small { display: block; color: var(--muted); }
   p { margin: .5rem 0 0; font-size: .84rem; }
-  [role="alert"] { color: #ffb5a8; }
+  [role="alert"] { color: var(--error); }
 </style>

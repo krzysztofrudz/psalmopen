@@ -20,6 +20,7 @@
   let title = $state(untrack(() => initial.title));
   let body = $state(untrack(() => initial.body));
   let scripture = $state(false);
+  let splitOnBlankLines = $state(false);
   let full = $state(false);
   let slides = $state<Slide[]>([]);
   let index = $state(0);
@@ -28,7 +29,7 @@
   let error = $state<"duplicateSong" | "saveSongError" | "previewError">();
   let editor: HTMLTextAreaElement;
   let disposed = false;
-  const draft = $derived({title, body, scripture});
+  const draft = $derived({title, body, scripture, splitOnBlankLines});
   const ready = $derived(available && !!slides[index]);
 
   onMount(() => {
@@ -45,7 +46,7 @@
     if (!value.body.trim()) return;
     const timer = setTimeout(async () => {
       try {
-        const next = await previewText(value.title, value.body, value.scripture);
+        const next = await previewText(value);
         if (active) {
           slides = next;
           index = Math.min(index, next.length - 1);
@@ -53,7 +54,7 @@
       } catch {
         if (active) error = "previewError";
       }
-    }, 80);
+    }, value.body === initial.body ? 0 : 80);
     return () => { active = false; clearTimeout(timer); };
   });
 
@@ -62,7 +63,7 @@
     saving = true;
     error = undefined;
     try {
-      const song = await saveSong(title, body);
+      const song = await saveSong(title, body, splitOnBlankLines);
       if (disposed) return;
       dirty = false;
       saved = song.title;
@@ -85,7 +86,8 @@
   <div class="row">
     <button aria-pressed={!full} onclick={()=>full=false}>{text.editText}</button>
     <button aria-pressed={full} onclick={()=>full=true}>{text.fullText}</button>
-    <small>{text.verseHint}</small>
+    <label><input type="checkbox" disabled={saving} bind:checked={splitOnBlankLines} onchange={()=>dirty=true}/> {text.splitOnBlankLines}</label>
+    {#if !splitOnBlankLines}<small>{text.verseHint}</small>{/if}
   </div>
   <textarea hidden={full} rows="10" bind:this={editor} bind:value={body} disabled={saving}
     oninput={()=>dirty=true} aria-label={text.lyrics} placeholder={text.lyrics}></textarea>
@@ -118,14 +120,13 @@
   .row { display:flex; flex-wrap:wrap; align-items:center; gap:.4em; font-size:.9em; }
   input[type=text],textarea,.full {
     box-sizing:border-box; width:100%; min-width:0; color:inherit; font:inherit;
-    background:#101923; border:1px solid #526478; border-radius:.4em; padding:.6em;
+    background:var(--field); border:1px solid var(--field-border); border-radius:.4em; padding:.6em;
   }
   input[type=text] { flex:1 1 11em; }
   textarea { resize:vertical; line-height:1.55; }
   .full { white-space:pre-wrap; overflow-wrap:anywhere; }
   .frame { aspect-ratio:16/9; }
-  .row .publish { margin-left:auto; background:#83dfc8; color:#101923; font-weight:650; }
-  button[aria-pressed=true] { border-color:#83dfc8; color:#83dfc8; }
-  small { color:#bac9d8; }
-  [role=alert] { color:#ffb5a8; }
+  .row .publish { margin-left:auto; background:var(--accent); color:var(--on-accent); font-weight:650; }
+  small { color:var(--muted); }
+  [role=alert] { color:var(--error); }
 </style>

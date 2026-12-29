@@ -104,8 +104,10 @@ pub fn preview_text(
     title: String,
     body: String,
     scripture: bool,
+    split_on_blank_lines: bool,
 ) -> Result<Vec<crate::contracts::Slide>, String> {
-    crate::presentation::draft(&title, &body, scripture, 1).map_err(str::to_owned)
+    crate::presentation::draft(&title, &body, scripture, split_on_blank_lines, 1)
+        .map_err(str::to_owned)
 }
 
 #[tauri::command]
@@ -119,11 +121,11 @@ pub fn edit_queue(
 
 #[tauri::command]
 pub async fn enqueue_song(app: AppHandle, id: String) -> Result<QueuedSong, String> {
-    let (title, verses) = library::read_song(app.clone(), id).await?;
+    let song = library::read_song(app.clone(), id).await?;
     on_main(&app, move |app| {
         let queued = {
             let mut desktop = desktop(app)?;
-            let first_slide_id = desktop.session.enqueue(&title, &verses)?;
+            let first_slide_id = desktop.session.enqueue(&song.title, &song.verses)?;
             QueuedSong {
                 first_slide_id,
                 presentation: OperatorBootstrap {

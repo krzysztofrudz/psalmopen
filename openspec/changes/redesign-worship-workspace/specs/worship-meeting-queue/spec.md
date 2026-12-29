@@ -66,6 +66,8 @@ Play SHALL send the selected preview to the active audience output. Stop SHALL c
 The workspace SHALL identify selected, live, stopped, and blacked-out states with text as well as color, including the active output target.
 
 #### Scenario: Move the preview without going live
-- **WHEN** the operator selects a different part while a presentation is active
+- **WHEN** the operator clicks an entry or part, or uses Show in preview on a queue entry
 - **THEN** the working preview and the acknowledged live part are independently identifiable
-- **AND** dragging queue entries or changing the workspace layout does not change those states on air
+- **AND** Show in preview brings the Preview panel into view, even when hidden
+- **AND** the live frame and blackout remain unchanged until an explicit presentation command
+- **AND** Go live is available in the Preview panel and footer and publishes the exact previewed part only if it is included in playback

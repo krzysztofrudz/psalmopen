@@ -14,6 +14,10 @@ The expanded native scope includes the prototype's screen map. Use local Tauri w
 
 ## Decisions
 
+### Operator appearance
+
+Keep the mode in a separate local preference, defaulting to Dark for existing installations. Resolve System through the webview's live color scheme preference. Apply semantic CSS custom properties to the operator root only. Use soft gray surfaces, teal selections and amber live indicators in Light. Keep fixed slide and identification colors independent of both palettes. Changing mode updates styles in place without remounting tiles or calling presentation commands.
+
 ### Single editor and isolated playback
 
 Keep the draft in the library tile. Search results open editable copies; the operator can return to the results or start a new text. Use one Rust slide splitter for preview, enqueue and direct publication. Derive a missing title from the first nonempty line. Save creates a personal-library record under the existing duplicate policy. Direct playback owns a temporary sequence outside the queue. Removing the active entry preserves its current slide until an explicit presentation command. Keep tile sizing, gestures, order and persistence unchanged.

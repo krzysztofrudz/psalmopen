@@ -30,8 +30,7 @@
   ol { margin: 0; padding: 0; list-style: none; overflow: auto; max-height: 16rem; }
   li + li { margin-top: .35rem; }
   button { width: 100%; text-align: left; }
-  [aria-pressed="true"] { border-color: #83dfc8; }
-  span { color: #bac9d8; }
-  small { display: inline-block; margin-inline-start: .35rem; color: #83dfc8; }
-  .current { color: #ffd48b; }
+  span { color: var(--muted); }
+  small { display: inline-block; margin-inline-start: .35rem; color: var(--accent); }
+  .current { color: var(--live); }
 </style>

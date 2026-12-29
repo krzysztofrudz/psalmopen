@@ -39,14 +39,14 @@
     grid-template-columns: 1fr auto;
     gap: 0.8rem;
     padding-block: 1.25rem;
-    border-block: 1px solid #354354;
+    border-block: 1px solid var(--divider);
     margin-bottom: 2rem;
   }
-  dt, [role="status"] { color: #bac9d8; }
+  dt, [role="status"] { color: var(--muted); }
   dd { margin: 0; font-weight: 600; }
   button {
-    background: #83dfc8;
-    color: #101923;
+    background: var(--accent);
+    color: var(--on-accent);
     border: 0;
     border-radius: 0.4rem;
     padding: 0.65rem 1rem;
@@ -55,5 +55,5 @@
     cursor: pointer;
   }
   button:disabled { opacity: 0.6; cursor: wait; }
-  [role="alert"] { color: #ffb5a8; }
+  [role="alert"] { color: var(--error); }
 </style>

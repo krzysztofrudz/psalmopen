@@ -23,5 +23,5 @@
 
 <style>
   .controls { display: flex; flex-wrap: wrap; gap: .45rem; }
-  small { display: block; margin-top: .4rem; color: #bac9d8; }
+  small { display: block; margin-top: .4rem; color: var(--muted); }
 </style>

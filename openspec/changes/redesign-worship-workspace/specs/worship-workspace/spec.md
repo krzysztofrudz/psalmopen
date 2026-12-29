@@ -6,6 +6,19 @@ Give an operator an adaptable, legible workspace for preparing and running a mee
 
 ## ADDED Requirements
 
+### Requirement: Choose the operator theme
+The operator SHALL be able to select Light, Dark or System from the top bar. The selection SHALL apply immediately and persist locally across launches.
+
+#### Scenario: Switch during playback
+- **WHEN** the operator changes the theme during live playback
+- **THEN** Dark preserves the original colors and Light uses soft gray surfaces with readable controls, selection, focus and live status
+- **AND** tile preferences, draft, queue, slide rendering, preview and audience output remain unchanged
+
+#### Scenario: Follow system appearance
+- **WHEN** the operating system changes appearance
+- **THEN** System follows the change immediately and explicit Light or Dark remains fixed
+- **AND** missing or invalid preferences default to Dark
+
 ### Requirement: Route physical displays in the native application
 The operator SHALL be able to identify numbered monitors, assign live or preview by drag or selector, and detach or move an assignment while retaining the current slide.
 

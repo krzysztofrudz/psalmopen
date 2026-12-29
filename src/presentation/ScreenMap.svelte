@@ -95,7 +95,7 @@
 <style>
   .map,.card { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
   .map { font-size:.82rem; }
-  .card,span { padding:.28rem .45rem; border:1px solid #405669; border-radius:.45rem; }
-  .over { outline:2px solid #55eba0; }
-  span { cursor:grab; color:#83dfc8; user-select:none; }
+  .card,span { padding:.28rem .45rem; border:1px solid var(--display-border); border-radius:.45rem; }
+  .over { outline:2px solid var(--highlight); }
+  span { cursor:grab; color:var(--accent); user-select:none; }
 </style>

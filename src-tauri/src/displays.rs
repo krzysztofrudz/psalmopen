@@ -1,15 +1,69 @@
 use crate::{
-    contracts::{AudienceSnapshot, Role, Routing, Screen},
+    contracts::{AudienceSnapshot, CanvasSize, ProjectionFrame, Role, Routing, Screen},
     local_page,
     presentation_ipc::desktop,
 };
 use std::{collections::HashMap, sync::Mutex, time::Duration};
-use tauri::{AppHandle, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Manager, Monitor, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct DisplayMode {
+    size: PhysicalSize<u32>,
+    scale: f64,
+}
+
+impl DisplayMode {
+    fn for_monitor(monitor: &Monitor) -> Self {
+        Self {
+            size: *monitor.size(),
+            scale: monitor.scale_factor(),
+        }
+    }
+
+    fn canvas(self) -> CanvasSize {
+        let logical = self.size.to_logical::<f64>(self.scale);
+        CanvasSize {
+            width: (logical.width.round() as u32).max(1),
+            height: (logical.height.round() as u32).max(1),
+        }
+    }
+}
 
 struct Output {
     role: Role,
     label: String,
     acknowledged: Option<String>,
+    mode: DisplayMode,
+}
+
+impl Output {
+    fn update_mode(&mut self, mode: DisplayMode) {
+        if self.mode != mode {
+            self.mode = mode;
+            self.acknowledged = None;
+        }
+    }
+
+    fn frame(
+        &mut self,
+        snapshot: AudienceSnapshot,
+        shown: Option<&str>,
+    ) -> Option<ProjectionFrame> {
+        let canvas = self.mode.canvas();
+        let token = format!("{}:{}x{}", snapshot.revision, canvas.width, canvas.height);
+        if shown == Some(token.as_str()) {
+            self.acknowledged = Some(snapshot.revision);
+            None
+        } else {
+            Some(ProjectionFrame {
+                snapshot,
+                canvas,
+                token,
+            })
+        }
+    }
 }
 
 #[derive(Default)]
@@ -31,7 +85,7 @@ fn layout(app: &AppHandle) -> Result<std::sync::MutexGuard<'_, Layout>, String> 
 }
 
 fn key(m: &Monitor) -> String {
-    format!("{:?}:{:?}:{:?}", m.name(), m.position(), m.size())
+    format!("{:?}:{:?}", m.name(), m.position())
 }
 
 fn monitors(app: &AppHandle) -> Result<(String, Vec<Monitor>), String> {
@@ -83,6 +137,8 @@ async fn names(app: &AppHandle, list: &[Monitor]) -> Result<Vec<String>, String>
 async fn show(window: &WebviewWindow, m: &Monitor, badge: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
+        use objc2_app_kit::{NSStatusWindowLevel, NSWindow};
+
         let monitor = m.clone();
         let handle = window.clone();
         crate::presentation_ipc::on_main(window.app_handle(), move |_| {
@@ -97,15 +153,21 @@ async fn show(window: &WebviewWindow, m: &Monitor, badge: bool) -> Result<(), St
             }
             let ptr = handle.ns_window().map_err(|e| e.to_string())?;
             // SAFETY: Tauri owns this NSWindow; the handle stays alive on the main thread.
-            let native = unsafe { &*ptr.cast::<objc2_app_kit::NSWindow>() };
+            let native = unsafe { &*ptr.cast::<NSWindow>() };
+            // Floating windows sit below the menu bar and its status items. Identification
+            // badges must sit above projection windows, even when a route is resized.
+            native.setLevel(NSStatusWindowLevel + if badge { 2 } else { 1 });
             native.setFrame_display(frame, true);
+            native.orderFrontRegardless();
             Ok(())
         })
-        .await?;
+        .await
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (m, badge);
-    window.show().map_err(|e| e.to_string())
+    {
+        let _ = (m, badge);
+        window.show().map_err(|e| e.to_string())
+    }
 }
 
 fn close(app: &AppHandle, target: &str) -> Result<(), String> {
@@ -115,6 +177,38 @@ fn close(app: &AppHandle, target: &str) -> Result<(), String> {
     {
         let _ = window.hide();
         window.destroy().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+async fn refresh_modes(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
+    for monitor in monitors {
+        let target = key(monitor);
+        let mode = DisplayMode::for_monitor(monitor);
+        let label = layout(app)?
+            .routes
+            .get(&target)
+            .filter(|output| output.mode != mode)
+            .map(|output| output.label.clone());
+        let Some(window) = label.and_then(|label| app.get_webview_window(&label)) else {
+            continue;
+        };
+        #[cfg(not(target_os = "macos"))]
+        window
+            .set_size(mode.size)
+            .map_err(|error| error.to_string())?;
+        if let Err(error) = show(&window, monitor, false).await {
+            // A detach during native placement is already handled by routing.
+            if app.get_webview_window(window.label()).is_none() {
+                continue;
+            }
+            return Err(error);
+        }
+        if let Some(output) = layout(app)?.routes.get_mut(&target)
+            && output.label == window.label()
+        {
+            output.update_mode(mode);
+        }
     }
     Ok(())
 }
@@ -136,6 +230,7 @@ pub async fn screens(app: AppHandle) -> Result<Vec<Screen>, String> {
     for k in stale {
         close(&app, &k)?;
     }
+    refresh_modes(&app, &list).await?;
     let live = desktop(&app)?.session.audience().revision;
     let map = layout(&app)?;
     Ok(list
@@ -150,6 +245,7 @@ pub async fn screens(app: AppHandle) -> Result<Vec<Screen>, String> {
                 number: i as u32 + 1,
                 name: names[i].clone(),
                 role: route.map(|r| r.role),
+                canvas: route.map(|r| r.mode.canvas()),
                 confirmed: route.is_some_and(|r| {
                     r.acknowledged.as_ref().is_some_and(|ack| match r.role {
                         Role::Live => *ack == live,
@@ -267,6 +363,7 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<(), String> {
                     label: window.label().to_owned(),
                     role,
                     acknowledged: None,
+                    mode: DisplayMode::for_monitor(m),
                 },
             );
             if let Err(error) = show(&window, m, false).await {
@@ -287,7 +384,7 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<(), String> {
 pub fn output_frame(
     window: WebviewWindow,
     shown: Option<String>,
-) -> Result<Option<AudienceSnapshot>, String> {
+) -> Result<Option<ProjectionFrame>, String> {
     let app = window.app_handle();
     let mut map = layout(app)?;
     let preview = map.preview;
@@ -308,10 +405,65 @@ pub fn output_frame(
             }
         }
     };
-    if shown.as_ref() == Some(&frame.revision) {
-        route.acknowledged = shown;
-        Ok(None)
-    } else {
-        Ok(Some(frame))
+    Ok(route.frame(frame, shown.as_deref()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::presentation::Session;
+
+    #[test]
+    fn a_mode_change_reissues_the_same_slide_with_new_canvas_dimensions() {
+        let mut output = Output {
+            role: Role::Live,
+            label: "projection-1".into(),
+            acknowledged: None,
+            mode: DisplayMode {
+                size: PhysicalSize::new(2400, 1800),
+                scale: 2.0,
+            },
+        };
+        let session = Session::default();
+        let first = output.frame(session.audience(), None).unwrap();
+        assert_eq!(
+            first.canvas,
+            CanvasSize {
+                width: 1200,
+                height: 900
+            }
+        );
+        assert!(
+            output
+                .frame(session.audience(), Some(&first.token))
+                .is_none()
+        );
+        assert_eq!(
+            output.acknowledged.as_deref(),
+            Some(first.snapshot.revision.as_str())
+        );
+
+        output.update_mode(DisplayMode {
+            size: PhysicalSize::new(3200, 1800),
+            scale: 2.0,
+        });
+        assert_eq!(output.acknowledged, None);
+        let second = output
+            .frame(session.audience(), Some(&first.token))
+            .unwrap();
+        assert_eq!(second.snapshot.revision, first.snapshot.revision);
+        assert_eq!(
+            second.canvas,
+            CanvasSize {
+                width: 1600,
+                height: 900
+            }
+        );
+        assert_ne!(second.token, first.token);
+        assert!(
+            output
+                .frame(session.audience(), Some(&second.token))
+                .is_none()
+        );
     }
 }

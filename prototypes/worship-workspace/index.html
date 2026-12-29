@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PsalmOpen — prototyp przestrzeni</title>
+  <link rel="stylesheet" href="workspace.css?v=full-rehearsal">
+  <script type="module" src="workspace.js?v=full-rehearsal"></script>
+</head>
+<body>
+  <header id="toolbar">
+    <div><h1>PsalmOpen</h1><small>Prototyp przestrzeni operatora</small></div>
+    <div class="tools">
+      <button id="load-rehearsal" class="demo-action" type="button">Wczytaj próbę</button>
+      <label id="workspace-zoom">Skala przestrzeni <input id="zoom" type="range" min="70" max="170" value="100" step="1"><output id="zoom-value">100%</output></label>
+      <select id="panel-picker" aria-label="Pokaż ukryty panel"><option value="">Panele</option></select>
+      <button id="reset" type="button">Reset układu</button>
+      <button id="show-displays" type="button">Opcje ekranów</button>
+    </div>
+    <div id="output-strip" aria-label="Przeciągnij obraz na ekran">
+      <div class="tools"><strong id="screen-count">Wykrywanie ekranów…</strong><button id="identify-all" type="button">Pokaż numery na ekranach</button></div>
+      <div id="output-sources" class="tools"></div>
+      <div id="output-targets" class="tools"></div>
+      <p id="output-notice" role="status"></p>
+    </div>
+  </header>
+  <main id="workspace" aria-label="Przestrzeń operatora"></main>
+  <footer id="transport">
+    <button id="play" class="primary" type="button">▶ Pokaż podgląd na żywo</button>
+    <button id="live-prev" type="button">← Poprzedni na żywo</button>
+    <button id="live-next" type="button">Następny na żywo →</button>
+    <button id="stop" type="button">■ Stop</button>
+    <button id="blackout" type="button" aria-pressed="false">Wygaszanie</button>
+    <button id="close-output" type="button" disabled>Odłącz wszystkie ekrany</button>
+    <p id="transport-status" role="status"></p>
+  </footer>
+  <dialog id="display-dialog" aria-labelledby="display-heading">
+    <form method="dialog" class="entry"><h2 id="display-heading">Ekrany</h2><button>Zamknij</button></form>
+    <p>Przypisania fizycznych monitorów są na górnym pasku. Na ekranie operatora zostaw „Bez projekcji”.</p>
+    <p id="display-notice" role="status"></p>
+    <button id="open-audience" type="button">Otwórz okno testowe ↗</button>
+  </dialog>
+  <section id="audience" hidden aria-label="Obraz widowni"><div class="frame"><p></p><small></small></div></section>
+</body>
+</html>

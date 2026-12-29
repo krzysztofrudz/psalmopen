@@ -1,6 +1,7 @@
 mod import;
 
 use crate::contracts::{ImportSummary, SongMatch, SongSearchPage};
+use crate::presentation::{SECTION_BREAK, draft_title, text_sections};
 use rusqlite::{Connection, params, params_from_iter, types::Value};
 use std::{path::PathBuf, sync::Mutex, time::Duration};
 use tauri::{AppHandle, Manager, async_runtime};
@@ -8,27 +9,19 @@ use tauri::{AppHandle, Manager, async_runtime};
 const PAGE_SIZE: usize = 50;
 const PERSONAL_BOOK: &str = "PsalmOpen · Własne pieśni";
 
-fn manual_song(title: &str, lyrics: &str) -> Result<import::Import, String> {
+fn manual_song(
+    title: &str,
+    lyrics: &str,
+    split_on_blank_lines: bool,
+) -> Result<import::Import, String> {
     let title = title.trim();
-    let lyrics = lyrics.replace("\r\n", "\n").replace('\r', "\n");
     if title.is_empty() || title.chars().count() > 160 || lyrics.len() > 128 * 1024 {
         return Err("Invalid title or lyrics length".into());
     }
-    let mut verses = Vec::new();
-    let mut verse = Vec::new();
-    for line in lyrics.lines() {
-        if line.trim().is_empty() {
-            if !verse.is_empty() {
-                verses.push(serde_json::json!({"Text": verse.join("\n")}));
-                verse.clear();
-            }
-        } else {
-            verse.push(line);
-        }
-    }
-    if !verse.is_empty() {
-        verses.push(serde_json::json!({"Text": verse.join("\n")}));
-    }
+    let verses: Vec<_> = text_sections(lyrics, split_on_blank_lines)
+        .into_iter()
+        .map(|verse| serde_json::json!({"Text": verse}))
+        .collect();
     import::parse(
         &serde_json::json!({
             "Text": PERSONAL_BOOK,
@@ -194,9 +187,14 @@ async fn run<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn save_song(app: AppHandle, title: String, lyrics: String) -> Result<SongMatch, String> {
+pub async fn save_song(
+    app: AppHandle,
+    title: String,
+    lyrics: String,
+    split_on_blank_lines: bool,
+) -> Result<SongMatch, String> {
     run(app, move |db| {
-        let data = manual_song(&crate::presentation::draft_title(&title, &lyrics), &lyrics)?;
+        let data = manual_song(&draft_title(&title, &lyrics), &lyrics, split_on_blank_lines)?;
         let key = data.songs[0].key.clone();
         if import_into(db, data)?.imported == 0 {
             return Err("duplicate-song".into());
@@ -247,26 +245,41 @@ pub async fn search_songs(
 
 #[tauri::command]
 pub async fn song_text(app: AppHandle, id: String) -> Result<String, String> {
-    let (_, verses) = read_song(app, id).await?;
-    Ok(verses.join("\n\n"))
+    Ok(read_song(app, id).await?.editor_text())
 }
 
-pub async fn read_song(app: AppHandle, id: String) -> Result<(String, Vec<String>), String> {
-    let id = id.parse::<i64>().map_err(|_| "Invalid song ID")?;
-    run(app, move |db| {
-        let (title, verses): (String, String) = db
-            .query_row(
-                "SELECT title, verses FROM songs WHERE id = ?",
-                [id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .map_err(|error| error.to_string())?;
-        Ok((
-            title,
-            serde_json::from_str(&verses).map_err(|error| error.to_string())?,
-        ))
+pub struct StoredSong {
+    pub title: String,
+    pub verses: Vec<String>,
+    personal: bool,
+}
+
+impl StoredSong {
+    fn editor_text(&self) -> String {
+        // Only personal copies have slide breaks chosen in the editor.
+        let separator = if self.personal { SECTION_BREAK } else { "\n\n" };
+        self.verses.join(separator)
+    }
+}
+
+fn stored_song(db: &Connection, id: i64) -> Result<StoredSong, String> {
+    let (title, verses, book): (String, String, String) = db
+        .query_row(
+            "SELECT title, verses, book FROM songs WHERE id = ?",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(StoredSong {
+        title,
+        verses: serde_json::from_str(&verses).map_err(|error| error.to_string())?,
+        personal: book == PERSONAL_BOOK,
     })
-    .await
+}
+
+pub async fn read_song(app: AppHandle, id: String) -> Result<StoredSong, String> {
+    let id = id.parse::<i64>().map_err(|_| "Invalid song ID")?;
+    run(app, move |db| stored_song(db, id)).await
 }
 
 #[cfg(test)]
@@ -274,12 +287,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn opening_an_imported_song_previews_every_verse_before_typing() {
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize(&db).unwrap();
+        import_into(&mut db, import::parse(import::SAMPLE).unwrap()).unwrap();
+        let matches = search(&db, "Brzeg rzeki", 0).unwrap();
+        let song = stored_song(&db, matches.songs[0].id.parse().unwrap()).unwrap();
+        assert_eq!(song.verses.len(), 2);
+        let body = song.editor_text();
+        assert_eq!(body, song.verses.join("\n\n"));
+        let slides = crate::presentation::draft(&song.title, &body, false, false, 1).unwrap();
+        assert_eq!(slides.len(), 1);
+        assert_eq!(slides[0].text, body);
+        let split = crate::presentation::draft(&song.title, &body, false, true, 1).unwrap();
+        assert_eq!(split.len(), song.verses.len());
+        for (slide, verse) in split.iter().zip(&song.verses) {
+            assert_eq!(&slide.text, verse);
+        }
+    }
+
+    #[test]
     fn finds_generated_titles_and_lyrics_without_polish_diacritics() {
         let mut db = Connection::open_in_memory().unwrap();
         initialize(&db).unwrap();
         let lyrics = "Łąka o świcie\n\nŻółte źdźbła";
-        let title = crate::presentation::draft_title("", lyrics);
-        import_into(&mut db, manual_song(&title, lyrics).unwrap()).unwrap();
+        let title = draft_title("", lyrics);
+        import_into(&mut db, manual_song(&title, lyrics, false).unwrap()).unwrap();
         for query in ["laka o swicie", "zolte zdzbla", "żółte źdźbła"] {
             assert_eq!(
                 search(&db, query, 0).unwrap().songs[0].title,
@@ -289,10 +322,27 @@ mod tests {
     }
 
     #[test]
+    fn saving_lyrics_preserves_spacing_inside_a_part() {
+        let lyrics = "First line\n\n\nSecond line\n---\nNext part";
+        let data = manual_song("Edited song", lyrics, false).unwrap();
+        assert_eq!(
+            data.songs[0].verses,
+            ["First line\n\n\nSecond line", "Next part"]
+        );
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize(&db).unwrap();
+        import_into(&mut db, data).unwrap();
+        let matches = search(&db, "Edited song", 0).unwrap();
+        let song = stored_song(&db, matches.songs[0].id.parse().unwrap()).unwrap();
+        assert_eq!(song.editor_text(), lyrics);
+    }
+
+    #[test]
     fn manual_lyrics_split_on_blank_lines_and_are_searchable() {
         let data = manual_song(
             "  Własna pieśń  ",
             "Jedna linia\r\nDruga linia\r\n \r\nNowa zwrotka",
+            true,
         )
         .unwrap();
         assert_eq!(
@@ -307,12 +357,15 @@ mod tests {
             "Własna pieśń"
         );
         assert_eq!(
-            import_into(&mut db, manual_song("Własna pieśń", "Other text").unwrap())
-                .unwrap()
-                .duplicates,
+            import_into(
+                &mut db,
+                manual_song("Własna pieśń", "Other text", false).unwrap()
+            )
+            .unwrap()
+            .duplicates,
             1
         );
-        assert!(manual_song("No lyrics", " \n ").is_err());
+        assert!(manual_song("No lyrics", " \n ", false).is_err());
     }
 
     #[test]
