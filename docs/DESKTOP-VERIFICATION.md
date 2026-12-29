@@ -11,8 +11,9 @@ also verifies generated IPC contracts, tests, lint, formatting and OpenSpec.
 
 - Linux x86-64: release binary and Debian package (`.deb`).
 - Windows x86-64: NSIS installer (`.exe`).
-- macOS Apple Silicon and Intel: separate ZIP archives of `PsalmOpen.app`.
-  The inner ZIP preserves the app's executable permissions.
+- macOS Apple Silicon and Intel: `PsalmOpen-macos-arm64.zip` and
+  `PsalmOpen-macos-x86_64.zip`. Each ZIP directly contains an ad hoc signed
+  `PsalmOpen.app` and preserves its executable permissions.
 
 Packages are available in the workflow run's **Artifacts** section for seven
 days. CI does not launch a graphical session, sign Windows installers, or

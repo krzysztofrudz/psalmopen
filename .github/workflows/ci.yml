@@ -21,12 +21,12 @@ jobs:
             target: aarch64-apple-darwin
             arch: arm64
             bundle: app
-            artifacts: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PsalmOpen.app.zip
+            artifacts: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PsalmOpen-macos-arm64.zip
           - runner: macos-26-intel
             target: x86_64-apple-darwin
             arch: x86_64
             bundle: app
-            artifacts: src-tauri/target/x86_64-apple-darwin/release/bundle/macos/PsalmOpen.app.zip
+            artifacts: src-tauri/target/x86_64-apple-darwin/release/bundle/macos/PsalmOpen-macos-x86_64.zip
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
             bundle: nsis
@@ -71,16 +71,20 @@ jobs:
           pnpm dlx @fission-ai/openspec@2.3.0 validate --archived --strict --no-interactive
       - name: Build desktop package
         run: pnpm exec tauri build --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} -- --locked
-      - name: Verify and archive the macOS app
+      - name: Sign, verify and archive the macOS app
         if: runner.os == 'macOS'
         working-directory: src-tauri/target/${{ matrix.target }}/release/bundle/macos
         run: |
           xcrun lipo PsalmOpen.app/Contents/MacOS/psalmopen -verify_arch ${{ matrix.arch }}
-          ditto -c -k --sequesterRsrc --keepParent PsalmOpen.app PsalmOpen.app.zip
+          codesign --force --sign - PsalmOpen.app
+          codesign --verify --deep --strict PsalmOpen.app
+          ditto -c -k --sequesterRsrc --keepParent PsalmOpen.app PsalmOpen-macos-${{ matrix.arch }}.zip
+          unzip -tq PsalmOpen-macos-${{ matrix.arch }}.zip
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v7.0.2
         with:
           name: psalmopen-${{ matrix.target }}
           path: ${{ matrix.artifacts }}
+          archive: ${{ runner.os != 'macOS' }}
           if-no-files-found: error
           retention-days: 7
