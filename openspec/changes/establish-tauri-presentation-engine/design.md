@@ -2,12 +2,12 @@
 
 ## Context
 
-`desktop-runtime` already provides the Tauri shell, restrictive local IPC, generated TypeScript contracts, and a four-target compile matrix. The Electron reference is under `prototypes/electron/`:
+`desktop-runtime` provides the Tauri shell, restrictive local IPC, generated TypeScript contracts, and the native build matrix. The historical reference files are on `legacy/electron`:
 
 - `src/main.ts` owns the live slide and blackout. Previous/Next act on the live slide and clamp at the deck ends. Closing virtual output does not reset them.
 - `ui/operator.js` keeps the preview selection local; incoming live updates do not overwrite it. `ui/audience.js` subscribes before requesting initial state and fits a 1920 × 1080 stage.
 - `tests/audience-display.electron.cjs` exercises explicit startup, independent close/reopen, wide and tall viewports, preview isolation, publication, and blackout. The caption and physical-display cases remain references for later migrations. Shortcut mappings and PL/EN UI are additions in this change.
-- `establish-live-projection` and `establish-virtual-audience-display` still describe the broader Electron behavior. This proposal implements their overlapping manual rehearsal behavior for Tauri, without closing their physical-display or recognition work.
+- The projection and virtual-display proposals on that branch describe the earlier behavior. Their overlapping manual rehearsal behavior informs this Tauri change. Follow the active Tauri workspace change for native display routing.
 
 ## Goals / Non-Goals
 
@@ -88,4 +88,3 @@ sequenceDiagram
 - **Reordered IPC and stale ready callbacks:** test delayed registration, an event before bootstrap response, close while opening, reopening during blackout, and stale callbacks. Record output errors without claiming a render acknowledgement.
 - **Native windows and focus differ:** check opening, sizing, close/reopen, keyboard behavior and app exit on WKWebView, WebView2 and WebKitGTK. Include X11 and Wayland where available; do not treat compilation or simulated windows as runtime or projector evidence.
 - **CSP and DPI:** verify the scaling method under production CSP on wide, tall, and high-DPI windows. Use CSS pixels to avoid double-scaling and check for wrapping or clipping with representative Polish text.
-- **Scope overlap:** keep the existing Electron prototype and pending changes intact. Use the archived foundation as a prerequisite on the implementation base; don't infer that the migration PR has merged from the archive alone.

@@ -1,31 +1,9 @@
 schema: spec-driven
 
 context: |
-  Further Whisper-based song recognition work is deferred to the final
-  development phase. Preserve the existing experiment and diagnostic tools;
-  do not treat them as accepted production recognition.
-  The planned migration to Tauri 2, Rust, SQLite, and Svelte 5 will be scoped
-  in a separate session. The Electron prototype is the reference.
+  PsalmOpen is an offline-first desktop application developed in Rust,
+  Tauri 2 and Svelte 5 on develop. Rust owns native windows, application
+  state and the local SQLite library. Svelte owns rendering and local UI
+  state. IPC uses version-controlled TypeScript definitions generated from Rust.
+  Use English for specs and documentation.
   Keep software verification distinct from checks on physical projectors.
-
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing

@@ -1,7 +1,9 @@
 # PsalmOpen
 
-- Read the active OpenSpec change first. Keep edits in scope, verify before
-  checking off tasks, and update English documentation alongside behavior.
+- Develop PsalmOpen on `develop` with Rust, Tauri 2 and Svelte 5. Treat
+  `legacy/electron` as an archival reference.
+- Read `openspec/STATUS.md` and the relevant change before editing.
+  Verify before checking off tasks and update documentation alongside behavior.
 - Write code, comments, documentation and commit messages in English.
 - Keep shared state, business logic and native integration in Rust. Use
   small modules, explicit `Result` errors and thin Tauri commands.
@@ -9,8 +11,8 @@
   and rendering. Release subscriptions on teardown.
 - Keep typed IPC in `src/services/desktop.ts`. Edit Rust DTOs, run
   `pnpm bindings:generate` and review output; never hand-edit generated files.
-- Justify dependencies, verify compatibility and licenses, preserve tool
-  pins and lockfiles. Keep Electron and recognition experiments isolated.
+- Justify dependencies, verify compatibility and licenses, and preserve
+  tool pins and lockfiles.
 - Bundle local assets, keep permissions narrow and preserve offline use.
   Never commit secrets, private recordings, exports or user data.
 - Run `pnpm verify`, `pnpm build` and `openspec validate --all --strict`.

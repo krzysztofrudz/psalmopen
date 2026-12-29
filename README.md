@@ -1,10 +1,11 @@
 # PsalmOpen
 
 PsalmOpen is an offline desktop application for presenting worship songs and
-readings. The Tauri migration is in progress.
+readings. It uses Rust and Tauri 2 for the native application, Svelte 5 for
+the interface, and a local SQLite song library.
 
-The [Electron reference](prototypes/electron/README.md) runs independently.
-See the [verification record](docs/DESKTOP-VERIFICATION.md) for tested behavior.
+Development takes place on `develop`. The archived Electron application and
+its experiment notes are on `legacy/electron` at `v0.1.0-prototype`.
 
 ## Desktop development
 
@@ -34,6 +35,7 @@ webkit2gtk4.1-devel openssl-devel libxdo-devel libappindicator-gtk3-devel
 librsvg2-devel curl wget file`.
 
 ```sh
+git switch develop
 pnpm install --frozen-lockfile
 cargo fetch --locked --manifest-path src-tauri/Cargo.toml
 pnpm dev
@@ -46,19 +48,11 @@ Provision the system WebView before going offline. The installed app uses
 local assets and needs no Node, Cargo or development server. Test rendering,
 fonts and scaling on each target, including both Wayland and X11 on Linux.
 
-### macOS release shortcuts
+## Project layout
 
-In this project's OpenCode session, use `/start-stack` to build or reuse the
-release and open the operator and Virtual Audience Display. Use `/stop-stack`
-to quit normally, `/restart-stack` to start a fresh presentation session, and
-`/stack-stats` for a five-second CPU/RSS sample of PsalmOpen and its WebKit
-helpers. The terminal equivalents are `python3 scripts/stack.py` followed by
-`start`, `stop`, `restart`, or `stats`.
-
-The launcher uses `pnpm build` when build inputs change; Vite and Node exit
-after the build. Starting while PsalmOpen is already running preserves its
-session instead of starting another instance. If you have closed only the
-audience window, use **Start** in the operator UI to reopen it without a restart.
+- `src-tauri/` — Rust application, native windows, SQLite, and IPC permissions.
+- `src/` — Svelte operator and audience views and the typed frontend IPC client.
+- `openspec/` — [current specifications and open work](openspec/STATUS.md).
 
 ## Quality checks
 
@@ -72,6 +66,11 @@ Run `pnpm verify` for the following checks, or invoke them individually:
 | `pnpm test:rust` | Locked Cargo tests |
 | `pnpm lint:rust` | Clippy for all crate targets, treating warnings as errors |
 | `pnpm format:check` | Check Rust formatting |
+
+Run `openspec validate --all --strict` with OpenSpec 2.3.0. GitLab CI runs
+these checks on Linux x86-64 and retains the compiled binary and Debian
+package as job artifacts. See the [CI and platform verification record](docs/DESKTOP-VERIFICATION.md)
+for native runner setup and runtime coverage.
 
 In the main window, expand **Application diagnostics** and click
 **Get application information**. Check the
@@ -119,8 +118,7 @@ raises the named audience window so you can see the published frame.
 **Stop** clears playback to black while retaining the preview and open outputs.
 Use **Go live** to resume from the queue. Turning blackout off alone does not resume playback.
 
-The packaged Tauri application runs offline. No Safari session, Python server
-or Swift service is needed. The screen strip shows detected monitors. Click
+The packaged application runs offline. The screen strip shows detected monitors. Click
 **Identify displays** or a monitor name to show numbered badges for five
 seconds. Keep the operator display free. On an independent screen select
 **Live output** or **Preview**, or drag the matching source from the strip.
@@ -206,5 +204,4 @@ there. `pnpm bindings:check` compares a temporary export without updating it.
 
 ## License
 
-[MIT](LICENSE). See the [prototype credits](prototypes/electron/README.md#license-and-third-party-material)
-for third-party material and the terms that apply to it.
+[MIT](LICENSE).

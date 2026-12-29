@@ -25,5 +25,5 @@ The Tauri foundation verifies offline startup and IPC but cannot present a deck.
 ## Impact
 
 - Adds Rust presentation logic, native window lifecycle, typed IPC contracts, and Svelte operator/audience views. No new runtime dependency is planned.
-- Uses the Electron prototype and its regression tests as behavioral references. The existing live projection and virtual audience changes remain separate; this change covers manual virtual output only.
+- Uses the archived application and regression tests on `legacy/electron` as behavioral references for rehearsal. The native workspace change covers physical display routing separately.
 - Out of scope: physical display selection, fullscreen projector output and reconnect behavior, recognition/captions, library storage, import/search, deck editing, and session recovery after application exit.

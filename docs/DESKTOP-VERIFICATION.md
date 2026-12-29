@@ -1,5 +1,21 @@
 # Desktop verification
 
+## GitLab CI
+
+The pipeline runs for `develop` and merge requests targeting `develop`.
+The Linux x86-64 Docker job uses the pinned Node, pnpm and Rust versions,
+installs the Tauri system dependencies, verifies generated IPC contracts,
+runs tests, lint, formatting and OpenSpec validation, and publishes the
+release binary and `.deb` as job artifacts.
+
+To enable the remaining native compile jobs, register shell runners with
+the tags `aarch64-apple-darwin`, `x86_64-apple-darwin`, and
+`x86_64-pc-windows-msvc`. Install the [documented prerequisites](../README.md#desktop-development),
+including pinned Node and rustup on the runner account's PATH, then set the
+GitLab CI/CD variable `PSALMOPEN_NATIVE_CI` to `true`. Each job checks its
+actual Rust host before compiling. CI does not launch a graphical session
+or publish a signed release.
+
 ## Adaptive projection text
 
 On Apple Silicon macOS, `pnpm verify` passed (25 TypeScript tests, 26 Rust
@@ -79,22 +95,6 @@ operating systems remain unverified. The macOS-only direct dependencies use
 the locked Tauri bindings objc2 (MIT) and objc2-app-kit (MIT option) for
 localized screen names and AppKit frame coordinates at mixed DPI.
 
-## Electron reference
-
-macOS arm64, Node 26.14.0, pnpm 10.33.0, Electron 45.6.1.
-Before relocation (`v0.1.0-prototype`, `a01badb`), frozen installation and
-TypeScript compilation succeeded. Parallel first launch raced while extracting
-Electron. Running the suites sequentially passed all 11 scenarios:
-`test:audience-display` (4), `test:recognition` (6, including a simulated
-worker failure) and `test:diagnostics` (1). Displays and microphone input
-were simulated; this does not verify physical projection or model quality.
-
-After relocation, a separate frozen install in `prototypes/electron/` and
-the same sequential runs passed 4 + 6 + 1 scenarios (all exit codes zero).
-Chromium logged `TASK_SUPPRESSION_POLICY: (os/kern) invalid argument (4)`
-during the display suite. No scenario failed. The demo worker path was
-checked on disk, not tested with a live model.
-
 ## Foundation dependency selection (2026-12-25)
 
 Pre-install compatibility review of direct dependencies, not a build result.
@@ -117,7 +117,7 @@ and [ts-rs documentation](https://docs.rs/ts-rs/12.0.1/ts_rs/).
   Apache-2.0; remaining listed npm packages and ts-rs are MIT. Preserve
   upstream license notices; these licenses allow use in the MIT project.
 
-## Platform evidence (2026-12-25)
+## Historical foundation platform evidence (2026-12-25)
 
 The [runner inventory](https://github.com/actions/runner-images) lists the
 four selected native images. Both macOS images list Xcode 26.6, Windows
@@ -150,13 +150,12 @@ injected fault is part of the migration branch.
 
 ### Apple Silicon baseline
 
-- Clean source snapshot with no `prototypes/`, `demos/`, `node_modules/`
-  or target directory: frozen pnpm install and locked Cargo fetch passed
+- Clean source snapshot without dependencies or build outputs: frozen pnpm
+  install and locked Cargo fetch passed
   using local caches. `pnpm verify` took 48.33 s and the subsequent first
   `pnpm build` took 42.73 s including bundling (wall clock, one run).
   `pnpm dev` opened one native window and exited successfully. The release
-  executable contained the local HTML entry and event name, with no Electron
-  framework, Whisper or demo worker in the package.
+  executable contained the local HTML entry and event name.
 - Local Command Line Tools, macOS SDK 15.5, pinned Rust and JS tools.
   `pnpm verify`: 4 Rust tests, 5 Vitest cases, clean Svelte diagnostics,
   Clippy, rustfmt and generated bindings. Two exports were byte-identical.
@@ -207,7 +206,7 @@ injected fault is part of the migration branch.
   from a remote page. Remote navigation and CSP were not retested in a real
   WebView, and no new runtime tests were run on Intel macOS, Windows or Linux.
 
-## Tauri presentation prototype
+## Tauri presentation engine
 
 - On Apple Silicon (macOS 26.6.2), the uninstrumented `pnpm build` produced
   and launched `PsalmOpen.app`. `pnpm verify` passed (9 frontend and 7 Rust
@@ -224,23 +223,12 @@ injected fault is part of the migration branch.
 - A separate release-mode probe used Tauri's IPC dispatcher and mock WebView
   runtime with the generated production ACL. It confirmed the operator/audience
   split and denial for an unrelated local window and a non-app origin.
-- The presentation prototype has no new Intel macOS, Windows, Linux X11 or
+- The presentation engine has no new Intel macOS, Windows, Linux X11 or
   Wayland build/runtime evidence. The earlier CI results above apply to the
-  foundation only. Physical projection and recognition remain in Electron.
+  foundation only. The physical display checks for later changes are recorded
+  in the native workspace section above.
 
-### macOS release launcher
-
-- On Apple Silicon (macOS 26.6.2), the initial `start` built the release,
-  a repeat kept the same process, and `restart` quit normally and reused
-  the release. CoreGraphics reported two visible windows belonging to one
-  PsalmOpen PID. Port 1420 had no listener after launch.
-- With both windows open and idle, a 5.1 s sample recorded 0.00% CPU at the
-  sampler's resolution and 197.5 MiB of summed RSS: 87.9 MiB for PsalmOpen
-  and approximately 109.6 MiB for four WebKit helpers. Helpers were attributed
-  by the app's macOS process coalition. RSS can include shared pages more
-  than once. This is an idle snapshot, not an energy measurement.
-
-## Offline song library prototype
+## Offline song library
 
 - On Apple Silicon (macOS 26.6.2), the release package built and started.
   `pnpm verify` passed (9 frontend and 13 Rust tests), as did strict OpenSpec

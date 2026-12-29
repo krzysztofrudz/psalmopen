@@ -84,22 +84,27 @@ The project SHALL declare exact Rust, Node.js and pnpm versions and version both
 - **AND** `pnpm dev` launches the desktop application
 
 ### Requirement: Verify supported desktop builds
-The project SHALL automate compilation for macOS Apple Silicon, macOS Intel, Windows x86-64 and Linux x86-64 and report verification results separately by target.
+The project SHALL automate compilation for Linux x86-64 in GitLab. The pipeline SHALL support additional native compilation jobs on registered macOS Apple Silicon, macOS Intel and Windows x86-64 runners, with separate results per target.
 
 #### Scenario: Run continuous integration
-- **WHEN** the integration workflow runs
-- **THEN** it checks formatting, lint, frontend diagnostics, Rust and frontend tests, contract synchronization and all four desktop builds
-- **AND** any failed check or target fails the workflow and identifies the failing step
+- **WHEN** the GitLab pipeline runs for `develop` or a merge request targeting it
+- **THEN** it checks formatting, lint, frontend diagnostics, Rust and frontend tests, contract synchronization, OpenSpec and the Linux desktop build
+- **AND** any failed check or enabled target fails the pipeline and identifies the failing step
+
+#### Scenario: Compile on additional native targets
+- **GIVEN** project runners are registered for the three additional native targets
+- **WHEN** the native CI matrix is enabled
+- **THEN** GitLab verifies the Rust host and compiles the desktop application on each matching native runner
 
 #### Scenario: Report verification coverage
 - **WHEN** a target compiles but has no package or runtime test
 - **THEN** its report distinguishes configuration, compilation, packaging, startup, functional checks and physical hardware checks, marking unperformed checks as unverified
 
-### Requirement: Isolate the historical prototype
-The primary application's dependencies, checks, CI, build and distribution SHALL remain independent of the historical Electron prototype.
+### Requirement: Keep the active desktop tree self-contained
+The active development branch SHALL contain only the Tauri application and its development tooling. The historical Electron application SHALL be independently available on `legacy/electron`.
 
-#### Scenario: Work without prototype dependencies
-- **GIVEN** no prototype or recognition demo dependencies are installed
+#### Scenario: Verify and build a fresh Tauri checkout
+- **GIVEN** a fresh checkout of `develop`
 - **WHEN** a contributor runs `pnpm verify` and `pnpm build` with the documented prerequisites
-- **THEN** both succeed without installing or running the prototype
-- **AND** the resulting application contains neither Electron nor recognition experiments
+- **THEN** both succeed using the Tauri tree and its locked dependencies
+- **AND** neither the checkout nor the package contains legacy application or experiment sources
