@@ -68,10 +68,12 @@ Run `pnpm verify` for the following checks, or invoke them individually:
 | `pnpm format:check` | Check Rust formatting |
 
 Run `openspec validate --all --strict` with OpenSpec 2.3.0. GitHub Actions
-runs these checks on Linux x86-64, compiles all four desktop targets, and
-retains the Linux binary and Debian package as job artifacts. See the
-[CI and platform verification record](docs/DESKTOP-VERIFICATION.md) for
-runtime coverage.
+runs the shared checks on Linux x86-64 and builds packages for all four desktop
+targets. Open a successful [Desktop workflow run](https://github.com/krzysztofrudz/psalmopen/actions/workflows/ci.yml)
+on GitHub and download the artifact for your target: Linux `.deb`, Windows
+`.exe` installer, or macOS `.app` ZIP for Apple Silicon or Intel. See the
+[CI and platform verification record](docs/DESKTOP-VERIFICATION.md) for runtime
+coverage.
 
 In the main window, expand **Application diagnostics** and click
 **Get application information**. Check the

@@ -3,11 +3,18 @@
 ## GitHub Actions
 
 The workflow runs on pushes to `develop` and pull requests targeting
-`develop`. Jobs compile on native Linux x86-64, macOS Apple Silicon, macOS
-Intel and Windows x86-64 runners using the pinned tools. The Linux job
-verifies generated IPC contracts, tests, lint, formatting and OpenSpec, and
-uploads the release binary and `.deb` as job artifacts. CI does not launch
-a graphical session or publish a signed release.
+`develop`. Jobs compile and package the application on native runners using
+the pinned tools. The Linux job also verifies generated IPC contracts, tests,
+lint, formatting and OpenSpec.
+
+- Linux x86-64: release binary and Debian package (`.deb`).
+- Windows x86-64: NSIS installer (`.exe`).
+- macOS Apple Silicon and Intel: separate ZIP archives of `PsalmOpen.app`.
+  The inner ZIP preserves the app's executable permissions.
+
+Packages are available in the workflow run's **Artifacts** section for seven
+days. CI does not launch a graphical session, sign Windows installers, or
+notarize macOS apps.
 
 ## Tauri cutover (2026-12-29)
 

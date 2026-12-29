@@ -18,12 +18,22 @@ jobs:
         include:
           - runner: macos-26
             target: aarch64-apple-darwin
+            bundle: app
+            artifacts: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PsalmOpen.app.zip
           - runner: macos-26-intel
             target: x86_64-apple-darwin
+            bundle: app
+            artifacts: src-tauri/target/x86_64-apple-darwin/release/bundle/macos/PsalmOpen.app.zip
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
+            bundle: nsis
+            artifacts: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+            bundle: deb
+            artifacts: |
+              src-tauri/target/x86_64-unknown-linux-gnu/release/psalmopen
+              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -55,19 +65,16 @@ jobs:
         run: |
           pnpm dlx @fission-ai/openspec@2.3.0 validate --all --strict --no-interactive
           pnpm dlx @fission-ai/openspec@2.3.0 validate --archived --strict --no-interactive
-      - name: Compile desktop application
-        if: runner.os != 'Linux'
-        run: pnpm exec tauri build --no-bundle --target ${{ matrix.target }} -- --locked
-      - name: Build Linux binary and Debian package
-        if: runner.os == 'Linux'
-        run: pnpm exec tauri build --bundles deb --target ${{ matrix.target }} -- --locked
-      - name: Upload Linux artifacts
-        if: runner.os == 'Linux'
+      - name: Build desktop package
+        run: pnpm exec tauri build --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} -- --locked
+      - name: Archive macOS app with executable permissions
+        if: runner.os == 'macOS'
+        working-directory: src-tauri/target/${{ matrix.target }}/release/bundle/macos
+        run: ditto -c -k --sequesterRsrc --keepParent PsalmOpen.app PsalmOpen.app.zip
+      - name: Upload desktop artifacts
         uses: actions/upload-artifact@v7.0.2
         with:
           name: psalmopen-${{ matrix.target }}
-          path: |
-            src-tauri/target/${{ matrix.target }}/release/psalmopen
-            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+          path: ${{ matrix.artifacts }}
           if-no-files-found: error
           retention-days: 7

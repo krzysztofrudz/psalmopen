@@ -84,11 +84,12 @@ The project SHALL declare exact Rust, Node.js and pnpm versions and version both
 - **AND** `pnpm dev` launches the desktop application
 
 ### Requirement: Verify supported desktop builds
-The project SHALL automate compilation for macOS Apple Silicon, macOS Intel, Windows x86-64 and Linux x86-64 and report verification results separately by target.
+The project SHALL automate compilation and packaging for macOS Apple Silicon, macOS Intel, Windows x86-64 and Linux x86-64 and report verification results separately by target.
 
 #### Scenario: Run continuous integration
 - **WHEN** the GitHub Actions workflow runs for `develop` or a pull request targeting it
 - **THEN** it checks formatting, lint, frontend diagnostics, Rust and frontend tests, contract synchronization, OpenSpec and all four desktop builds
+- **AND** each successful build uploads its installable package as a separate job artifact
 - **AND** any failed check or target fails the workflow and identifies the failing step
 
 #### Scenario: Report verification coverage
