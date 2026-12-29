@@ -1,0 +1,9 @@
+schema: spec-driven
+
+context: |
+  PsalmOpen is an offline-first desktop application developed in Rust,
+  Tauri 2 and Svelte 5 on develop. Rust owns native windows, application
+  state and the local SQLite library. Svelte owns rendering and local UI
+  state. IPC uses version-controlled TypeScript definitions generated from Rust.
+  Use English for specs and documentation.
+  Keep software verification distinct from checks on physical projectors.

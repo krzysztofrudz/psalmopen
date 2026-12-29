@@ -1,0 +1,9 @@
+{
+  "identifier": "audience",
+  "description": "Local audience output and initialization",
+  "windows": ["audience"],
+  "permissions": [
+    "allow-audience-snapshot", "allow-audience-ready",
+    "core:event:allow-listen", "core:event:allow-unlisten"
+  ]
+}

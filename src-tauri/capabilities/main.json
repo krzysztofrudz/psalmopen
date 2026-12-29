@@ -1,0 +1,13 @@
+{
+  "identifier": "main",
+  "description": "Local operator controls, song library and diagnostics",
+  "windows": ["main"],
+  "permissions": [
+    "allow-get-app-info", "allow-operator-bootstrap", "allow-operator-snapshot",
+    "allow-edit-queue", "allow-screens", "allow-route",
+    "allow-preview-text", "allow-song-text",
+    "allow-presentation-action", "allow-set-virtual-output", "allow-focus-audience",
+    "allow-enqueue-song", "allow-import-songbook", "allow-search-songs", "allow-save-song",
+    "core:event:allow-listen", "core:event:allow-unlisten"
+  ]
+}

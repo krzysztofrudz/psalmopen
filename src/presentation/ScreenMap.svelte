@@ -1,0 +1,101 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { screens, route } from "../services/desktop";
+  import type { Screen } from "../types/generated/Screen";
+  import type { Role } from "../types/generated/Role";
+  import type { Routing } from "../types/generated/Routing";
+  import type { Messages } from "./locale";
+  let { text, selected, targets = $bindable() }: {
+    text: Messages; selected?: number; targets: Screen[];
+  } = $props();
+  let error = $state(false);
+  let lost = $state(false);
+  let disposed = false;
+  let request = 0;
+  let drag = $state<{role: Role; source: string | null}>();
+  let over = $state("");
+  async function refresh() {
+    const token = ++request;
+    try {
+      const next = await screens();
+      if (disposed || token !== request) return;
+      if (targets.some(old => old.role && !next.some(s => s.key === old.key))) lost = true;
+      targets = next;
+    } catch { if (!disposed) error = true; }
+  }
+  async function send(command: Routing) {
+    try {
+      await route(command);
+      if (disposed) return;
+      if (command.kind === "assign") lost = false;
+      error = false;
+      await refresh();
+    } catch { if (!disposed) error = true; }
+  }
+  $effect(() => {
+    const id = selected;
+    if (id) void route({kind:"preview", id}).catch(() => { if (!disposed) error = true; });
+  });
+  onMount(() => {
+    void refresh();
+    const timer = setInterval(refresh, 550);
+    return () => { disposed = true; clearInterval(timer); };
+  });
+  function start(event: DragEvent, role: Role, source: string | null) {
+    drag = {role, source};
+    event.dataTransfer?.setData("text/plain", role);
+  }
+  function finish() { drag = undefined; over = ""; }
+  function dropZone(node: HTMLElement, key: string) {
+    function hover(event: DragEvent) {
+      if (!drag || drag.source === key || targets.find(s => s.key === key)?.operator) return;
+      event.preventDefault();
+      over = key;
+    }
+    function drop(event: DragEvent) {
+      if (drag && over === key) {
+        event.preventDefault();
+        void send({kind:"assign", key, ...drag});
+      }
+      finish();
+    }
+    node.addEventListener("dragover",hover);
+    node.addEventListener("drop",drop);
+    return () => { node.removeEventListener("dragover",hover); node.removeEventListener("drop",drop); };
+  }
+</script>
+<div class="map">
+  <strong>{text.screens} · {targets.length}</strong>
+  <button onclick={() => send({kind:"identify",key:null})}>{text.identify}</button>
+  {#each ["live","preview"] as role}
+    <span role="group" draggable="true" ondragstart={event => start(event,role as Role,null)} ondragend={finish}>⠿ {text[role as Role]}</span>
+  {/each}
+  {#each targets as screen (screen.key)}
+    <div class={["card", {over:over === screen.key}]} {@attach node => dropZone(node,screen.key)}>
+      <button onclick={() => send({kind:"identify",key:screen.key})} title={text.identify}>{screen.number} · {screen.name}</button>
+      {#if screen.operator}
+        <small>{text.operator}</small>
+      {:else}
+        <select aria-label={screen.name} value={screen.role ?? ""} onchange={event => {
+          const role = event.currentTarget.value;
+          void send(role ? {kind:"assign",key:screen.key,role:role as Role,source:null} : {kind:"detach",key:screen.key});
+        }}>
+          <option value="">{text.off}</option><option value="live">{text.live}</option><option value="preview">{text.preview}</option>
+        </select>
+        {#if screen.role}
+          <span role="group" draggable="true" ondragstart={event => start(event,screen.role!,screen.key)} ondragend={finish}>⠿ {text.move}</span>
+          <small>{screen.confirmed ? text.delivered : text.waiting}</small>
+          <button onclick={() => send({kind:"detach",key:screen.key})}>{text.detach}</button>
+        {/if}
+      {/if}
+    </div>
+  {/each}
+  {#if error || lost}<strong role="alert">{error ? text.actionError : text.lost}</strong>{/if}
+</div>
+<style>
+  .map,.card { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
+  .map { font-size:.82rem; }
+  .card,span { padding:.28rem .45rem; border:1px solid var(--display-border); border-radius:.45rem; }
+  .over { outline:2px solid var(--highlight); }
+  span { cursor:grab; color:var(--accent); user-select:none; }
+</style>

@@ -1,0 +1,65 @@
+{
+  "Text": "Śpiewnik próbny PsalmOpen",
+  "Songs": [
+    {
+      "ID": 101,
+      "Text": "Światło na horyzoncie",
+      "VerseOrder": ["V1", "C", "V2", "C"],
+      "Verses": [
+        {"ID": "V1", "Text": "Za oknem zaczyna się dzień.\nZauważamy pierwsze światło."},
+        {"ID": "V2", "Text": "Zatrzymajmy się na chwilę.\nMamy dziś czas dla siebie."},
+        {"ID": "C", "Text": "W tej chwili jesteśmy razem."}
+      ]
+    },
+    {
+      "ID": 102,
+      "Text": "Łagodne wybrzeże",
+      "Verses": [
+        {"Text": "Wiatr przesuwa chmury nad wodą.\nNa piasku zostają ślady."},
+        {"Text": "Wracamy spokojnie do domu."}
+      ]
+    },
+    {
+      "ID": 103,
+      "Text": "Cisza między słowami",
+      "Verses": [
+        {"Text": "Nie każdą chwilę trzeba wypełniać.\nNiech wybrzmi ostatnie słowo."}
+      ]
+    },
+    {
+      "ID": 104,
+      "Text": "Otwarte drzwi",
+      "Verses": [{"Text": "Zostawmy drzwi otwarte.\nJest miejsce przy naszym stole."}, {"Text": "Niech nikt nie czeka sam."}]
+    },
+    {
+      "ID": 105,
+      "Text": "Ścieżka wśród drzew",
+      "Verses": [{"Text": "Po deszczu pachnie las.\nIdziemy wolniej niż wczoraj."}, {"Text": "Pod stopami szumią liście."}]
+    },
+    {
+      "ID": 106,
+      "Text": "Mały płomień",
+      "Verses": [{"Text": "Mały płomień oświetla pokój.\nW jasnym kręgu widać nasze twarze."}, {"Text": "Ten wieczór należy do nas."}]
+    },
+    {
+      "ID": 107,
+      "Text": "Brzeg rzeki",
+      "Verses": [{"Text": "Woda omija szare kamienie.\nSiadamy tam, gdzie ginie ścieżka."}, {"Text": "Słuchamy rzeki bez pośpiechu."}]
+    },
+    {
+      "ID": 108,
+      "Text": "Okno na ogród",
+      "Verses": [{"Text": "W ogrodzie dojrzewają jabłka.\nPrzy oknie zostawiamy wolne krzesło."}, {"Text": "Kto przyjdzie, niech z nami usiądzie."}]
+    },
+    {
+      "ID": 109,
+      "Text": "Gdy opada kurz",
+      "Verses": [{"Text": "Odkładamy narzędzia po pracy.\nNa dłoniach został zapach drewna."}, {"Text": "Jutro dokończymy resztę."}]
+    },
+    {
+      "ID": 110,
+      "Text": "Razem od nowa",
+      "Verses": [{"Text": "Zbieramy to, co się rozproszyło.\nZaczynamy od krótkiej rozmowy."}, {"Text": "Dziś spróbujemy jeszcze raz."}]
+    }
+  ]
+}

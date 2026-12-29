@@ -1,2 +1,235 @@
-# psalmopen
-Modern, open-source, cross-platform worship presentation software with AI-assisted song recognition.
+# PsalmOpen
+
+[![Latest release](https://img.shields.io/github/v/release/krzysztofrudz/psalmopen?label=latest%20release)](https://github.com/krzysztofrudz/psalmopen/releases/latest)
+
+PsalmOpen is an offline desktop application for presenting worship songs and
+readings. It uses Rust and Tauri 2 for the native application, Svelte 5 for
+the interface, and a local SQLite song library.
+
+## Download
+
+Choose a package from the [latest stable release](https://github.com/krzysztofrudz/psalmopen/releases/latest).
+
+| Platform | Download | Requirements |
+| --- | --- | --- |
+| macOS · Apple Silicon | [App ZIP](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-macos-arm64.zip) | macOS 14 or later |
+| macOS · Intel | [App ZIP](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-macos-x86_64.zip) | macOS 14 or later |
+| Windows · x64 | [Setup EXE](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-windows-x64-setup.exe) | WebView2 Runtime |
+| Linux · x64 | [Debian package](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-linux-amd64.deb) | GTK 3 and WebKitGTK 4.1 |
+
+Compare your download's SHA-256 hash with [SHA256SUMS.txt](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/SHA256SUMS.txt).
+The macOS apps are ad hoc signed and have no Apple notarization. The Windows
+installer has no publisher signature. Your operating system may ask you to
+confirm the source. Install the system runtime before going offline.
+
+To try PsalmOpen on one screen, open the app, select a slide, and click
+**Start** to open the Virtual Audience Display. Use **Go live** to send the
+previewed slide to that window. See [Rehearse a presentation](#rehearse-a-presentation)
+for the controls and song library.
+
+## Desktop development
+
+`develop` is the default branch and the target for regular pull requests.
+Promote verified changes from `develop` to `main` through a release pull
+request. `main` is reserved for stable releases. The archived Electron
+application and experiment notes are on `legacy/electron` at
+`v0.1.0-prototype`.
+
+Use Node 26.14.0 LTS (`.node-version`), pnpm 10.33.0 (`packageManager`) and
+rustup with Cargo on PATH. From the repository root, rustup selects Rust
+1.101.0, rustfmt and Clippy via `rust-toolchain.toml`. If rustup was installed
+without changing PATH, run `. "$HOME/.cargo/env"` in the current Unix shell.
+
+Install the [Tauri desktop prerequisites](https://v2.tauri.app/start/prerequisites/)
+for the host before building:
+
+| Target | Build environment | System runtime |
+| --- | --- | --- |
+| `aarch64-apple-darwin` | Apple Silicon, Xcode Command Line Tools with macOS SDK | WKWebView on macOS 14.0 or later |
+| `x86_64-apple-darwin` | Intel Mac with the same tools, or an SDK supporting cross-compilation | WKWebView on macOS 14.0 or later |
+| `x86_64-pc-windows-msvc` | Visual Studio C++ desktop workload, Windows SDK and MSVC Rust | WebView2 |
+| `x86_64-unknown-linux-gnu` | GNU C/C++ toolchain, pkg-config and development libraries below | GTK 3 and WebKitGTK 4.1 |
+
+macOS 14.0 is the deployment minimum: its system WebKit exceeds the
+frontend's Safari 16.4 build target. Runtime results are limited to the
+versions and architectures listed in the [verification record](docs/DESKTOP-VERIFICATION.md).
+
+On Debian/Ubuntu install `build-essential pkg-config libwebkit2gtk-4.1-dev
+libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev curl wget file`.
+On Fedora use the C development tools plus `gcc-c++ pkgconf-pkg-config
+webkit2gtk4.1-devel openssl-devel libxdo-devel libappindicator-gtk3-devel
+librsvg2-devel curl wget file`.
+
+```sh
+pnpm install --frozen-lockfile
+cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+pnpm dev
+```
+
+Close the app before running `pnpm build` for a native production build.
+Tauri runs `web:dev` (loopback only) or `web:build` internally. Artifacts
+are in `src-tauri/target/release/`, with bundles under `bundle/`.
+Provision the system WebView before going offline. The installed app uses
+local assets and needs no Node, Cargo or development server. Test rendering,
+fonts and scaling on each target, including both Wayland and X11 on Linux.
+
+## Project layout
+
+- `src-tauri/` — Rust application, native windows, SQLite, and IPC permissions.
+- `src/` — Svelte operator and audience views and the typed frontend IPC client.
+- `openspec/` — [current specifications and open work](openspec/STATUS.md).
+
+## Quality checks
+
+Run `pnpm verify` for the following checks, or invoke them individually:
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm bindings:check` | Verify generated IPC files |
+| `pnpm check` | Svelte and strict TypeScript diagnostics |
+| `pnpm test` | Vitest frontend tests |
+| `pnpm test:rust` | Locked Cargo tests |
+| `pnpm lint:rust` | Clippy for all crate targets, treating warnings as errors |
+| `pnpm format:check` | Check Rust formatting |
+
+Run `openspec validate --all --strict` with OpenSpec 2.3.0. GitHub Actions
+runs the shared checks on Linux x86-64 and builds packages for all four desktop
+targets. Open a successful [Desktop workflow run](https://github.com/krzysztofrudz/psalmopen/actions/workflows/ci.yml)
+on GitHub and download the artifact for your target: Linux `.deb`, Windows
+`.exe` installer, or macOS `.app` ZIP for Apple Silicon or Intel. See the
+[CI and platform verification record](docs/DESKTOP-VERIFICATION.md) for runtime
+coverage.
+
+In the main window, expand **Application diagnostics** and click
+**Get application information**. Check the
+package name, version, OS and CPU architecture, IPC success and a separate
+event count. Each successful request should add one event. Close the window
+and repeat offline with the packaged application.
+
+## Rehearse a presentation
+
+Use **Theme** in the top bar to switch instantly between **Dark** (default),
+**Light** and **System**. System follows changes to the operating system's
+appearance. The operator remembers this choice locally, independently of
+the panel layout. Slide previews, live output and the audience window keep
+their original colors in every mode.
+
+The operator window starts with a bundled sample deck. Select a slide to
+preview it, then use **Go live** in the Preview panel or footer to put it on the live monitor and
+any open audience window. **Previous live** and **Next live** change the
+live slide without changing your preview. **Black out** masks the live
+output; **Restore output** shows the current live slide.
+
+Click **Start** to open the resizable **Virtual Audience Display**. It fits
+the complete 1920 × 1080 canvas within the window, using black padding as
+needed. Click **Detach** or close that window to end output. Starting again
+restores the latest live slide and blackout for the running session.
+Closing the operator window ends the session; relaunching resets the deck
+to its initial state.
+
+The standard slide font stays in use for up to 11 lines after wrapping
+when the entire text fits. Longer slides, and shorter slides that overflow,
+use the largest smaller size that fits without scrolling. Physical screens
+use their own display geometry; without an assigned screen, the operator
+views use the 1920 × 1080 reference. When you have multiple outputs,
+use the display selector in **Preview** or **Live output** to inspect a
+specific layout without changing routing or publishing a slide.
+
+With the operator window focused, use ←/→ for live navigation, Enter to
+publish the preview and B to toggle blackout. These shortcuts do not
+override keys consumed by a focused control. Use **Polski / English**
+to change the interface language; the sample slides remain in Polish.
+
+The live panel distinguishes the current slide from the state of the
+virtual audience window, including blackout. **Bring audience forward**
+raises the named audience window so you can see the published frame.
+**Stop** clears playback to black while retaining the preview and open outputs.
+Use **Go live** to resume from the queue. Turning blackout off alone does not resume playback.
+
+The packaged application runs offline. The screen strip shows detected monitors. Click
+**Identify displays** or a monitor name to show numbered badges for five
+seconds. Keep the operator display free. On an independent screen select
+**Live output** or **Preview**, or drag the matching source from the strip.
+On macOS, the routed output covers the target screen's menu bar, including
+during blackout, while the operator screen keeps its menu bar.
+Drag **Move** to a different free external monitor or use **Detach**.
+The map checks for display changes; reassign disconnected displays explicitly.
+**Received** indicates that the output webview acknowledged the frame.
+It cannot establish that a projector is powered on.
+
+Pinch on a panel to scale it, or use the space between panels or the
+workspace slider for global scale. The green outline shows the target.
+Hardware gesture delivery still needs a manual check. Use +/− or click the
+percentage to reset a panel. Drag a header to reorder, resize from the
+lower right, or focus the resize handle and press left/right. Hover over
+an icon or focus it with Tab to see its action. **×** hides the panel.
+Click its name under **Hidden panels** to bring it into view. When two or
+more panels are hidden, **Show all panels** restores them together, keeping
+their order, widths and zoom. This also works after restarting with all
+panels hidden. **Reset layout** restores the default layout instead.
+
+**Load rehearsal** appends songs, a welcome text and a reading. Select an
+entry to see its parts. Drag entries or parts, or use the arrow buttons;
+**Repeat** appends another occurrence and **Skip** omits one from navigation.
+Click an entry title or part to select it in the working preview.
+**Show in preview** also opens the Preview panel if hidden and scrolls
+to it. Neither action changes the live frame. Use **Go live** to publish
+the exact previewed slide. If it is skipped, include it before publishing.
+Use **Remove** to delete a whole entry. Removing the live entry keeps its
+current frame, including blackout, until an explicit presentation action.
+Previous/next are disabled for that detached frame. The queue may be empty.
+
+### Use the offline song library
+
+Click a song title or **New text** to open one multiline editor. Imported
+songs open with a blank line between verses. Blank lines add space, including
+consecutive blank lines. Enable **Start a new slide at each blank line** to
+split the draft into verses instead. Type `---` on its own line to mark an
+explicit part boundary. Personal library copies retain their saved part
+boundaries, shown as `---` in the editor and omitted from projection.
+Leave the title empty to use the first nonempty line (up to 64 characters).
+**Scripture** includes a supplied reference on each slide. **Full text** shows
+the entire draft. Use the slide picker below the editor to inspect the
+authored parts. Long parts stay on one slide and the projected font adjusts
+to fit.
+
+- **Save** creates a personal library copy using the same part boundaries
+  as the editor. Existing titles are protected; choose a different title to
+  save a variation.
+- **Add to queue** appends the draft without saving or publishing.
+- **Live output** in the editor presents the chosen slide directly without
+  saving or adding an entry. Previous/next now navigate that frozen draft.
+  Further typing, searching and queue edits leave it unchanged. The footer
+  button always publishes the queue preview.
+
+In the operator panel, click **Load sample** to add ten original test
+songs, or **Import .json** to select a plain-text UTF-8 VideoPsalm songbook
+up to 8 MiB from your own files. Some legacy exports with unquoted keys
+and literal line breaks are supported. Compressed `.vpc`, agendas, Bible
+files and media are outside this importer.
+
+Search by title, song number or lyrics; Polish diacritics are optional.
+Click **Queue song** to append the stored parts separately without changing
+the preview or live output. To queue the continuous text, open the song and
+use **Add to queue** in the editor. Select any queued slide, or click **Show
+in preview** next to the confirmation.
+Use **Go live** when it should go on air. Repeated parts are
+preserved when the export identifies their order; an unrecognized sequence
+is reported and uses the stored part order.
+
+The SQLite library lives in PsalmOpen's application data directory and
+survives restart. Importing the same songbook records again will not
+overwrite them. The current slide queue remains in memory and resets when
+you quit. No external songbooks are bundled or downloaded.
+
+## IPC contracts
+
+Edit transport DTOs in `src-tauri/src/contracts.rs` and include them in the
+explicit ts-rs export. Run `pnpm bindings:generate` and review the complete
+`src/types/generated/` diff alongside the Serde tests. This directory is
+replaced on generation: version it, never hand-edit it or store other files
+there. `pnpm bindings:check` compares a temporary export without updating it.
+
+## License
+
+[MIT](LICENSE).

@@ -1,0 +1,6 @@
+{
+  "identifier": "projection",
+  "description": "Read only the assigned physical output frame",
+  "windows": ["projection-*"],
+  "permissions": ["allow-output-frame"]
+}

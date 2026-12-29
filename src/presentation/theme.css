@@ -1,0 +1,63 @@
+/* Projection colors are shared by all windows and independent of the operator. */
+:root {
+  --slide-background: #000;
+  --slide-text: #faf6ed;
+  --badge-background: #14674d;
+  --badge-text: #fff;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --workspace: #101923;
+  --toolbar: #14202c;
+  --panel: #172330;
+  --panel-border: #35485b;
+  --divider: #354354;
+  --display-border: #405669;
+  --control: #223141;
+  --control-border: #485d70;
+  --control-hover: #35485b;
+  --field: #101923;
+  --field-border: #526478;
+  --text: #faf6ed;
+  --muted: #bac9d8;
+  --accent: #83dfc8;
+  --accent-border: #518b83;
+  --on-accent: #101923;
+  --selected: var(--control);
+  --live: #ffd48b;
+  --highlight: #55eba0;
+  --error: #ffb5a8;
+  --danger-hover: #813e42;
+  --tooltip: #f5f8fa;
+  --tooltip-text: #101923;
+  --tooltip-shadow: #0006;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --workspace: #e6eaee;
+  --toolbar: #f1f4f6;
+  --panel: #f8f9fa;
+  --panel-border: #c6cfd6;
+  --divider: #d3dbe1;
+  --display-border: #b6c3cc;
+  --control: #edf1f4;
+  --control-border: #a4b2be;
+  --control-hover: #dce5eb;
+  --field: #fcfcfb;
+  --field-border: #82939f;
+  --text: #1d2c38;
+  --muted: #4b5c69;
+  --accent: #066555;
+  --accent-border: #4b867b;
+  --on-accent: #f7fcfa;
+  --selected: #d8eee8;
+  --live: #884c06;
+  --highlight: #008547;
+  --error: #a42e31;
+  --danger-hover: #f6d5d5;
+  --tooltip: #243543;
+  --tooltip-text: #f5f8fa;
+  --tooltip-shadow: #182b3d30;
+}
