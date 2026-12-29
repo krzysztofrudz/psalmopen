@@ -16,12 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26-intel
+            host: x86_64-apple-darwin
             target: aarch64-apple-darwin
+            arch: arm64
             bundle: app
             artifacts: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/PsalmOpen.app.zip
           - runner: macos-26-intel
             target: x86_64-apple-darwin
+            arch: x86_64
             bundle: app
             artifacts: src-tauri/target/x86_64-apple-darwin/release/bundle/macos/PsalmOpen.app.zip
           - runner: windows-2025
@@ -50,11 +53,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential pkg-config \
             libwebkit2gtk-4.1-dev libssl-dev libxdo-dev libayatana-appindicator3-dev \
             librsvg2-dev curl wget file
-      - name: Select pinned Rust and verify native target
+      - name: Select pinned Rust and verify the build environment
         shell: bash
         run: |
           rustup show active-toolchain
-          rustc -vV | grep -Fx "host: ${{ matrix.target }}"
+          rustc -vV | grep -Fx "host: ${{ matrix.host || matrix.target }}"
+          rustup target add ${{ matrix.target }}
           cargo fetch --locked --manifest-path src-tauri/Cargo.toml
       - run: pnpm install --frozen-lockfile
       - name: Check contracts, frontend, Rust, lint and formatting
@@ -67,10 +71,12 @@ jobs:
           pnpm dlx @fission-ai/openspec@2.3.0 validate --archived --strict --no-interactive
       - name: Build desktop package
         run: pnpm exec tauri build --bundles ${{ matrix.bundle }} --target ${{ matrix.target }} -- --locked
-      - name: Archive macOS app with executable permissions
+      - name: Verify and archive the macOS app
         if: runner.os == 'macOS'
         working-directory: src-tauri/target/${{ matrix.target }}/release/bundle/macos
-        run: ditto -c -k --sequesterRsrc --keepParent PsalmOpen.app PsalmOpen.app.zip
+        run: |
+          xcrun lipo PsalmOpen.app/Contents/MacOS/psalmopen -verify_arch ${{ matrix.arch }}
+          ditto -c -k --sequesterRsrc --keepParent PsalmOpen.app PsalmOpen.app.zip
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v7.0.2
         with:

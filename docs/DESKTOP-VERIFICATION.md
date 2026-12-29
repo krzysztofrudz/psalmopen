@@ -3,9 +3,11 @@
 ## GitHub Actions
 
 The workflow runs on pushes to `develop` and pull requests targeting
-`develop`. Jobs compile and package the application on native runners using
-the pinned tools. The Linux job also verifies generated IPC contracts, tests,
-lint, formatting and OpenSpec.
+`develop`. Jobs use the pinned tools. Linux, Windows and macOS Intel build
+natively. The Apple Silicon package is cross-compiled on an Intel macOS
+runner so packaging does not depend on Apple Silicon runner capacity.
+CI checks the executable architecture of each macOS package. The Linux job
+also verifies generated IPC contracts, tests, lint, formatting and OpenSpec.
 
 - Linux x86-64: release binary and Debian package (`.deb`).
 - Windows x86-64: NSIS installer (`.exe`).
