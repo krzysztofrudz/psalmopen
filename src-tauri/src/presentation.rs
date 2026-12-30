@@ -1,6 +1,8 @@
 use crate::contracts::{
-    AudienceSnapshot, OperatorSnapshot, OutputStatus, PresentationAction, QueueEdit, Slide,
+    AudienceSnapshot, LiveOrigin, OperatorBootstrap, OperatorSnapshot, OutputStatus,
+    PresentationAction, PreviewState, PreviewTarget, QueueEdit, Slide,
 };
+use crate::library::StoredSong;
 
 const DEMO: &[(&str, &str)] = &[
     ("Powitanie", "Witamy na spotkaniu"),
@@ -14,9 +16,25 @@ const DEMO: &[(&str, &str)] = &[
 const MAX_QUEUE_SLIDES: usize = 5000;
 pub(crate) const SECTION_BREAK: &str = "\n---\n";
 
+enum DetachedSource {
+    Library(String),
+    Draft,
+    Removed,
+}
+
+struct Detached {
+    source: DetachedSource,
+    slides: Vec<Slide>,
+}
+
 pub struct Session {
     deck: Vec<Slide>,
-    detached: Vec<Slide>,
+    detached: Option<Detached>,
+    library_request: u64,
+    preview: Option<PreviewTarget>,
+    preview_slides: Vec<Slide>,
+    preview_request: u64,
+    preview_revision: u64,
     live: u32,
     next_id: u32,
     playing: bool,
@@ -30,7 +48,12 @@ pub struct Session {
 impl Default for Session {
     fn default() -> Self {
         Self {
-            detached: Vec::new(),
+            detached: None,
+            library_request: 0,
+            preview: Some(PreviewTarget::Queue { slide_id: 1 }),
+            preview_slides: Vec::new(),
+            preview_request: 0,
+            preview_revision: 0,
             deck: DEMO
                 .iter()
                 .enumerate()
@@ -61,35 +84,25 @@ impl Session {
     }
 
     pub fn enqueue(&mut self, title: &str, verses: &[String]) -> Result<u32, &'static str> {
-        let parts: Vec<_> = verses
-            .iter()
-            .map(String::as_str)
-            .filter(|verse| !verse.trim().is_empty())
-            .collect();
-        if parts.is_empty() || self.deck.len() + parts.len() > MAX_QUEUE_SLIDES {
-            return Err("Song is empty or the presentation queue is full");
+        let slides = stored_parts(title, verses, self.next_id)?;
+        self.append(slides)
+    }
+
+    fn append(&mut self, slides: Vec<Slide>) -> Result<u32, &'static str> {
+        if self.deck.len() + slides.len() > MAX_QUEUE_SLIDES {
+            return Err("Queue full");
         }
         let first = self.next_id;
-        self.next_id += parts.len() as u32;
-        self.deck
-            .extend(parts.into_iter().enumerate().map(|(index, text)| Slide {
-                id: first + index as u32,
-                entry: first,
-                name: title.into(),
-                omitted: false,
-                title: format!("{title} · {}", index + 1),
-                text: text.to_owned(),
-            }));
+        self.next_id = next_id(first, slides.len())?;
+        self.deck.extend(slides);
         self.revision += 1;
         Ok(first)
     }
 
     fn playback(&self) -> &[Slide] {
-        if self.detached.is_empty() {
-            &self.deck
-        } else {
-            &self.detached
-        }
+        self.detached
+            .as_ref()
+            .map_or(&self.deck, |playback| &playback.slides)
     }
 
     fn current(&self) -> &Slide {
@@ -114,9 +127,30 @@ impl Session {
     }
 
     pub fn operator(&self) -> OperatorSnapshot {
+        let current = self.current();
+        let index = || {
+            self.playback()
+                .iter()
+                .position(|slide| slide.id == self.live)
+                .expect("current slide in its sequence") as u32
+        };
+        let live_origin = match self.detached.as_ref().map(|value| &value.source) {
+            None => LiveOrigin::Queue {
+                entry: current.entry,
+                slide_id: current.id,
+            },
+            Some(DetachedSource::Library(song_id)) => LiveOrigin::Library {
+                song_id: song_id.clone(),
+                index: index(),
+            },
+            Some(DetachedSource::Draft) => LiveOrigin::Draft { index: index() },
+            Some(DetachedSource::Removed) => LiveOrigin::Removed,
+        };
         OperatorSnapshot {
             revision: self.revision.to_string(),
-            live_slide: self.current().clone(),
+            frame_revision: self.frame_revision.to_string(),
+            live_slide: current.clone(),
+            live_origin,
             can_previous: self.adjacent(true).is_some(),
             can_next: self.adjacent(false).is_some(),
             playing: self.playing,
@@ -127,10 +161,106 @@ impl Session {
         }
     }
 
+    pub fn bootstrap(&self) -> OperatorBootstrap {
+        OperatorBootstrap {
+            deck: self.deck().to_vec(),
+            state: self.operator(),
+            preview: self.preview_state(),
+            remaining_capacity: (MAX_QUEUE_SLIDES - self.deck.len()) as u32,
+        }
+    }
+
+    pub fn begin_preview(&mut self) -> u64 {
+        self.preview_request += 1;
+        self.preview_request
+    }
+
+    pub fn select_preview(
+        &mut self,
+        request: u64,
+        target: PreviewTarget,
+        song: Option<StoredSong>,
+    ) -> Result<Option<PreviewState>, &'static str> {
+        if !self.preview_request_is_current(request) {
+            return Ok(None);
+        }
+        if self.preview.as_ref() == Some(&target) {
+            return Ok(Some(self.preview_state()));
+        }
+        match &target {
+            PreviewTarget::Queue { slide_id } => {
+                self.index(*slide_id)?;
+                self.preview_slides.clear();
+            }
+            PreviewTarget::Library { song_id, index } => {
+                if let Some(song) = song {
+                    let slides = stored_parts(&song.title, &song.verses, 1)?;
+                    slides.get(*index as usize).ok_or("Unknown library slide")?;
+                    self.preview_slides = slides;
+                } else {
+                    if !self.previews_library(song_id) {
+                        return Err("Cannot read stored song");
+                    }
+                    self.preview_slides
+                        .get(*index as usize)
+                        .ok_or("Unknown library slide")?;
+                }
+            }
+        }
+        self.preview = Some(target);
+        self.preview_revision += 1;
+        Ok(Some(self.preview_state()))
+    }
+
+    pub fn preview_request_is_current(&self, request: u64) -> bool {
+        self.preview_request == request
+    }
+
+    pub fn previews_library(&self, id: &str) -> bool {
+        matches!(&self.preview, Some(PreviewTarget::Library { song_id, .. }) if song_id == id)
+    }
+
+    fn preview_state(&self) -> PreviewState {
+        PreviewState {
+            revision: self.preview_revision(),
+            target: self.preview.clone(),
+            slides: self.preview_slides.clone(),
+        }
+    }
+
+    pub fn preview_revision(&self) -> String {
+        self.preview_revision.to_string()
+    }
+
+    pub fn preview_frame(&self) -> AudienceSnapshot {
+        let slide = match &self.preview {
+            Some(PreviewTarget::Queue { slide_id }) => {
+                self.index(*slide_id).ok().map(|i| &self.deck[i])
+            }
+            Some(PreviewTarget::Library { index, .. }) => self.preview_slides.get(*index as usize),
+            None => None,
+        };
+        AudienceSnapshot {
+            revision: self.preview_revision(),
+            blackout: slide.is_none(),
+            slide: slide.cloned().unwrap_or_else(|| Slide {
+                id: 0,
+                entry: 0,
+                omitted: false,
+                name: String::new(),
+                text: String::new(),
+                title: String::new(),
+            }),
+        }
+    }
+
     pub fn audience(&self) -> AudienceSnapshot {
+        let mut slide = self.current().clone();
+        // Omitting a part edits the queue, not the frame already on air.
+        slide.omitted = false;
         AudienceSnapshot {
             revision: self.frame_revision.to_string(),
-            slide: self.current().clone(),
+            slide,
             blackout: self.blackout || !self.playing,
         }
     }
@@ -172,10 +302,19 @@ impl Session {
                 if !self.deck.iter().any(|slide| slide.entry == entry) {
                     return Err("Unknown entry");
                 }
-                if self.detached.is_empty() && self.current().entry == entry {
-                    self.detached = vec![self.current().clone()];
+                if self.detached.is_none() && self.current().entry == entry {
+                    self.detached = Some(Detached {
+                        source: DetachedSource::Removed,
+                        slides: vec![self.current().clone()],
+                    });
                 }
                 self.deck.retain(|slide| slide.entry != entry);
+                if let Some(PreviewTarget::Queue { slide_id }) = &self.preview
+                    && self.index(*slide_id).is_err()
+                {
+                    self.preview = None;
+                    self.preview_revision += 1;
+                }
             }
             QueueEdit::Text {
                 title,
@@ -184,16 +323,14 @@ impl Session {
                 split_on_blank_lines,
             } => {
                 let slides = draft(&title, &body, scripture, split_on_blank_lines, self.next_id)?;
-                if self.deck.len() + slides.len() > MAX_QUEUE_SLIDES {
-                    return Err("Queue full");
-                }
-                self.next_id += slides.len() as u32;
-                self.deck.extend(slides);
+                self.append(slides)?;
+                return Ok(());
             }
             QueueEdit::Rehearsal => {
                 if self.deck.len() + 7 > MAX_QUEUE_SLIDES {
                     return Err("Queue full");
                 }
+                next_id(self.next_id, 7)?;
                 self.enqueue(
                     "Nowy poranek",
                     &[
@@ -234,7 +371,7 @@ impl Session {
                     .ok_or("Unknown entry")?;
                 slide.id = self.next_id;
                 slide.omitted = false;
-                self.next_id += 1;
+                self.next_id = next_id(self.next_id, 1)?;
                 self.deck.insert(end + 1, slide);
             }
             QueueEdit::Omit { id } => {
@@ -273,6 +410,51 @@ impl Session {
         Ok(())
     }
 
+    pub fn begin_library_play(&mut self) -> u64 {
+        self.library_request += 1;
+        self.library_request
+    }
+
+    pub fn library_request_is_current(&self, request: u64) -> bool {
+        self.library_request == request
+    }
+
+    pub fn play_library(
+        &mut self,
+        request: u64,
+        song_id: String,
+        song: StoredSong,
+        index: u32,
+    ) -> Result<bool, &'static str> {
+        if !self.library_request_is_current(request) {
+            return Ok(false);
+        }
+        if let Some(playback) = &self.detached
+            && matches!(&playback.source, DetachedSource::Library(id) if *id == song_id)
+        {
+            let id = playback
+                .slides
+                .get(index as usize)
+                .ok_or("Unknown library slide")?
+                .id;
+            return Ok(self.commit(id, self.blackout, true));
+        }
+        let slides = stored_parts(&song.title, &song.verses, self.next_id)?;
+        self.install(DetachedSource::Library(song_id), slides, index)
+    }
+
+    fn install(
+        &mut self,
+        source: DetachedSource,
+        slides: Vec<Slide>,
+        index: u32,
+    ) -> Result<bool, &'static str> {
+        let id = slides.get(index as usize).ok_or("Unknown part")?.id;
+        self.next_id = next_id(self.next_id, slides.len())?;
+        self.detached = Some(Detached { source, slides });
+        Ok(self.commit(id, self.blackout, true))
+    }
+
     pub fn apply(&mut self, action: PresentationAction) -> Result<bool, &'static str> {
         let (live, blackout, playing) = match action {
             PresentationAction::Draft {
@@ -283,16 +465,29 @@ impl Session {
                 index,
             } => {
                 let slides = draft(&title, &body, scripture, split_on_blank_lines, self.next_id)?;
-                let id = slides.get(index as usize).ok_or("Unknown draft slide")?.id;
-                self.next_id += slides.len() as u32;
-                self.detached = slides;
-                (id, self.blackout, true)
+                if let Some(playback) = &self.detached
+                    && matches!(playback.source, DetachedSource::Draft)
+                    && playback.slides.len() == slides.len()
+                    && playback
+                        .slides
+                        .iter()
+                        .zip(&slides)
+                        .all(|(a, b)| a.title == b.title && a.text == b.text)
+                {
+                    let id = playback
+                        .slides
+                        .get(index as usize)
+                        .ok_or("Unknown part")?
+                        .id;
+                    return Ok(self.commit(id, self.blackout, true));
+                }
+                return self.install(DetachedSource::Draft, slides, index);
             }
             PresentationAction::Publish { slide_id } => {
                 if self.deck[self.index(slide_id)?].omitted {
                     return Err("Part omitted");
                 }
-                self.detached.clear();
+                self.detached = None;
                 (slide_id, self.blackout, true)
             }
             PresentationAction::Previous | PresentationAction::Next => {
@@ -302,18 +497,53 @@ impl Session {
                 };
                 (next, self.blackout, true)
             }
-            PresentationAction::Stop => (self.live, self.blackout, false),
+            PresentationAction::Stop => {
+                self.begin_library_play();
+                (self.live, self.blackout, false)
+            }
             PresentationAction::SetBlackout { enabled } => (self.live, enabled, self.playing),
+            PresentationAction::Library { .. } => return Err("Library song not resolved"),
         };
+        Ok(self.commit(live, blackout, playing))
+    }
+
+    fn commit(&mut self, live: u32, blackout: bool, playing: bool) -> bool {
         if (live, blackout, playing) == (self.live, self.blackout, self.playing) {
-            return Ok(false);
+            return false;
         }
         (self.live, self.blackout, self.playing) = (live, blackout, playing);
         self.confirmed = false;
         self.frame_revision += 1;
         self.revision += 1;
-        Ok(true)
+        true
     }
+}
+
+fn next_id(first: u32, count: usize) -> Result<u32, &'static str> {
+    first.checked_add(count as u32).ok_or("Slide limit reached")
+}
+
+fn stored_parts(title: &str, verses: &[String], first: u32) -> Result<Vec<Slide>, &'static str> {
+    let parts: Vec<_> = verses
+        .iter()
+        .filter(|verse| !verse.trim().is_empty())
+        .collect();
+    if parts.is_empty() || parts.len() > MAX_QUEUE_SLIDES {
+        return Err("Invalid stored song");
+    }
+    next_id(first, parts.len())?;
+    Ok(parts
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| Slide {
+            id: first + index as u32,
+            entry: first,
+            name: title.into(),
+            omitted: false,
+            title: format!("{title} · {}", index + 1),
+            text: text.clone(),
+        })
+        .collect())
 }
 
 pub fn draft_title(title: &str, body: &str) -> String {
@@ -364,6 +594,7 @@ pub fn draft(
     if sections.len() > MAX_QUEUE_SLIDES {
         return Err("Too many slides");
     }
+    next_id(first, sections.len())?;
     let with_reference = scripture && !title.trim().is_empty();
     Ok(sections
         .into_iter()
@@ -527,6 +758,31 @@ mod tests {
     }
 
     #[test]
+    fn replaying_the_same_draft_part_keeps_its_frame_and_receipt() {
+        let mut session = Session::default();
+        let draft = |index| PresentationAction::Draft {
+            title: "Test draft".into(),
+            body: "One\n---\nTwo".into(),
+            scripture: true,
+            split_on_blank_lines: false,
+            index,
+        };
+        assert!(session.apply(draft(0)).unwrap());
+        session.set_output(OutputStatus::Active);
+        assert!(session.acknowledge("1"));
+        assert!(!session.apply(draft(0)).unwrap());
+        assert!(session.operator().confirmed);
+        let first = session.audience().slide.id;
+        assert!(session.apply(draft(1)).unwrap());
+        assert!(matches!(
+            session.operator().live_origin,
+            LiveOrigin::Draft { index: 1 }
+        ));
+        assert_eq!(session.audience().slide.id, first + 1);
+        assert_eq!(session.audience().revision, "2");
+    }
+
+    #[test]
     fn rehearsal_reorders_groups_and_repeated_parts_without_publishing() {
         let mut session = Session::default();
         session.edit(QueueEdit::Rehearsal).unwrap();
@@ -534,7 +790,9 @@ mod tests {
         session
             .apply(PresentationAction::Publish { slide_id: 5 })
             .unwrap();
+        session.set_output(OutputStatus::Active);
         let before = session.audience();
+        assert!(session.acknowledge(&before.revision));
         session.edit(QueueEdit::Repeat { id: 5 }).unwrap();
         session.edit(QueueEdit::Omit { id: 4 }).unwrap();
         session
@@ -553,6 +811,7 @@ mod tests {
             .unwrap();
         assert_eq!(session.audience().revision, before.revision);
         assert_eq!(session.audience().slide.id, 5);
+        assert!(session.operator().confirmed);
         session.apply(PresentationAction::Next).unwrap();
         assert_eq!(session.audience().slide.id, 6);
         session.apply(PresentationAction::Next).unwrap();

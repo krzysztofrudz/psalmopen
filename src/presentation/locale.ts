@@ -55,6 +55,17 @@ const en = {
   saveSongError: "Could not save the song.",
   duplicateSong: "A song with this title already exists in your own songbook.",
   savedSong: "Saved in your library",
+  playSong: "Play from start", playEntry: "Play first included slide", playSlide: "Play this slide",
+  publishDraft: "Play draft slide", editCopy: "Edit a copy", removeEntry: "Remove from queue",
+  reorder: "Drag or use Up/Down to reorder", draft: "Draft", removed: "Removed from queue",
+  current: "Current", onAir: "Live", partial: "Partial delivery", unknown: "Delivery unknown",
+  noPreview: "No slide in preview", previewLoading: "Loading preview…",
+  pending: "Another action is in progress", noIncluded: "All slides are skipped",
+  moveBoundary: "No item in this direction", noMove: "No other position",
+  queueFull: "The queue is full", queueCapacity: "Not enough space in the queue",
+  draftNotReady: "Prepare a valid draft first", badTarget: "This item or slide is unavailable",
+  songReadError: "Could not read the stored song", invalidStoredSong: "The stored song has no usable sequence",
+  untitled: "Untitled", part: "Part", entry: "Entry", songParts: "Song parts", skipped: "Skipped",
 };
 
 const pl: typeof en = {
@@ -114,8 +125,28 @@ const pl: typeof en = {
   saveSongError: "Nie udało się zapisać pieśni.",
   duplicateSong: "W Twoim śpiewniku jest już pieśń o tym tytule.",
   savedSong: "Zapisano w bibliotece",
+  playSong: "Pokaż od początku", playEntry: "Pokaż pierwszy niepominięty slajd", playSlide: "Pokaż ten slajd na żywo",
+  publishDraft: "Pokaż slajd szkicu na żywo", editCopy: "Edytuj kopię", removeEntry: "Usuń z kolejki",
+  reorder: "Przeciągnij lub użyj strzałek w górę i w dół", draft: "Szkic", removed: "Usunięto z kolejki",
+  current: "Bieżący", onAir: "Na żywo", partial: "Częściowe dostarczenie", unknown: "Nieznany stan dostarczenia",
+  noPreview: "Brak slajdu w podglądzie", previewLoading: "Wczytywanie podglądu…",
+  pending: "Trwa inna operacja", noIncluded: "Wszystkie slajdy są pominięte",
+  moveBoundary: "Brak pozycji w tym kierunku", noMove: "Brak innej pozycji",
+  queueFull: "Kolejka jest pełna", queueCapacity: "Za mało miejsca w kolejce",
+  draftNotReady: "Najpierw przygotuj poprawny szkic", badTarget: "Pozycja lub slajd są niedostępne",
+  songReadError: "Nie udało się odczytać zapisanej pieśni", invalidStoredSong: "Zapisana pieśń nie zawiera poprawnej sekwencji",
+  untitled: "Bez tytułu", part: "Część", entry: "Pozycja", songParts: "Części pieśni", skipped: "Pominięty",
 };
 
 export const messages = { en, pl };
 export type AppLanguage = keyof typeof messages;
 export type Messages = typeof en;
+
+export function actionLabel(label: string, target?: string, reason?: string) {
+  const name = target ? `${label}: ${target}` : label;
+  return reason ? `${name} — ${reason}` : name;
+}
+
+export function partLabel(text: Messages, title: string, index: number) {
+  return `${title} · ${text.part} ${index + 1}`;
+}

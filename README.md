@@ -22,9 +22,9 @@ The macOS apps are ad hoc signed and have no Apple notarization. The Windows
 installer has no publisher signature. Your operating system may ask you to
 confirm the source. Install the system runtime before going offline.
 
-To try PsalmOpen on one screen, open the app, select a slide, and click
-**Start** to open the Virtual Audience Display. Use **Go live** to send the
-previewed slide to that window. See [Rehearse a presentation](#rehearse-a-presentation)
+To try PsalmOpen on one screen, open the app and click **Start** to open the
+Virtual Audience Display. Use the Play icon on a queue entry or slide to
+send it directly to that window. See [Rehearse a presentation](#rehearse-a-presentation)
 for the controls and song library.
 
 ## Desktop development
@@ -115,8 +115,9 @@ the panel layout. Slide previews, live output and the audience window keep
 their original colors in every mode.
 
 The operator window starts with a bundled sample deck. Select a slide to
-preview it, then use **Go live** in the Preview panel or footer to put it on the live monitor and
-any open audience window. **Previous live** and **Next live** change the
+preview it, then use Play in the Preview panel or footer to publish it to the
+live monitor and any assigned audience output. The Play icon on a row sends
+that row directly and keeps your preview in place. **Previous live** and **Next live** change the
 live slide without changing your preview. **Black out** masks the live
 output; **Restore output** shows the current live slide.
 
@@ -140,11 +141,14 @@ publish the preview and B to toggle blackout. These shortcuts do not
 override keys consumed by a focused control. Use **Polski / English**
 to change the interface language; the sample slides remain in Polish.
 
-The live panel distinguishes the current slide from the state of the
-virtual audience window, including blackout. **Bring audience forward**
-raises the named audience window so you can see the published frame.
+The footer and live panel identify the current source and part and report
+delivery for each live target. **Waiting** means no current receipt;
+**Partial delivery** means some targets have received it. **Live** means
+all live targets acknowledged the current unmasked frame. **No output**
+means the frame is current locally. **Bring audience forward** raises the
+virtual window.
 **Stop** clears playback to black while retaining the preview and open outputs.
-Use **Go live** to resume from the queue. Turning blackout off alone does not resume playback.
+Use any Play action to resume. Turning blackout off alone does not resume playback.
 
 The packaged application runs offline. The screen strip shows detected monitors. Click
 **Identify displays** or a monitor name to show numbered badges for five
@@ -168,20 +172,27 @@ more panels are hidden, **Show all panels** restores them together, keeping
 their order, widths and zoom. This also works after restarting with all
 panels hidden. **Reset layout** restores the default layout instead.
 
-**Load rehearsal** appends songs, a welcome text and a reading. Select an
-entry to see its parts. Drag entries or parts, or use the arrow buttons;
-**Repeat** appends another occurrence and **Skip** omits one from navigation.
-Click an entry title or part to select it in the working preview.
-**Show in preview** also opens the Preview panel if hidden and scrolls
-to it. Neither action changes the live frame. Use **Go live** to publish
-the exact previewed slide. If it is skipped, include it before publishing.
-Use **Remove** to delete a whole entry. Removing the live entry keeps its
+**Load rehearsal** appends songs, a welcome text and a reading. Click a title
+or Eye to open Preview without changing the live frame. Play on an entry
+starts its first included slide; Play on a part presents that exact occurrence.
+If a part is skipped, include it before publishing. The loop arrow repeats a
+part and the slash or check mark skips or includes it. Drag only from the
+Grip, use Up/Down while it has focus, or click the arrow buttons to reorder.
+Tab to any icon and use Enter or Space to activate it; focus and hover show
+the action and any reason it is disabled.
+
+Trash removes a whole entry without a confirmation. Removing the live entry keeps its
 current frame, including blackout, until an explicit presentation action.
 Previous/next are disabled for that detached frame. The queue may be empty.
 
 ### Use the offline song library
 
-Click a song title or **New text** to open one multiline editor. Imported
+Click a song title or Eye to preview its stored parts. Play starts at the
+first part straight from search, without queueing or changing the preview.
+Use Play on a part in Preview to begin there instead. Previous and Next
+stay within that stored song.
+
+Use Pencil to edit a copy or **New text** to start a draft. Imported
 songs open with a blank line between verses. Blank lines add space, including
 consecutive blank lines. Enable **Start a new slide at each blank line** to
 split the draft into verses instead. Type `---` on its own line to mark an
@@ -196,11 +207,11 @@ to fit.
 - **Save** creates a personal library copy using the same part boundaries
   as the editor. Existing titles are protected; choose a different title to
   save a variation.
-- **Add to queue** appends the draft without saving or publishing.
-- **Live output** in the editor presents the chosen slide directly without
+- Plus appends the draft without saving or publishing.
+- Play in the editor presents the chosen slide directly without
   saving or adding an entry. Previous/next now navigate that frozen draft.
-  Further typing, searching and queue edits leave it unchanged. The footer
-  button always publishes the queue preview.
+  Further typing, searching and queue edits leave it unchanged. Preview and
+  footer Play publish whichever stored or queued part is staged in Preview.
 
 In the operator panel, click **Load sample** to add ten original test
 songs, or **Import .json** to select a plain-text UTF-8 VideoPsalm songbook
@@ -209,11 +220,9 @@ and literal line breaks are supported. Compressed `.vpc`, agendas, Bible
 files and media are outside this importer.
 
 Search by title, song number or lyrics; Polish diacritics are optional.
-Click **Queue song** to append the stored parts separately without changing
-the preview or live output. To queue the continuous text, open the song and
-use **Add to queue** in the editor. Select any queued slide, or click **Show
-in preview** next to the confirmation.
-Use **Go live** when it should go on air. Repeated parts are
+Use Plus to append the stored parts without changing the preview or live
+output. To queue the continuous text, use Pencil and then Plus in the editor.
+Eye next to the append notice previews the added entry. Repeated parts are
 preserved when the export identifies their order; an unrecognized sequence
 is reported and uses the stored part order.
 

@@ -14,6 +14,8 @@ import type { QueueEdit } from "../types/generated/QueueEdit";
 import type { Slide } from "../types/generated/Slide";
 import type { Screen } from "../types/generated/Screen";
 import type { Routing } from "../types/generated/Routing";
+import type { PreviewState } from "../types/generated/PreviewState";
+import type { PreviewTarget } from "../types/generated/PreviewTarget";
 
 declare global {
   interface Window {
@@ -47,7 +49,9 @@ export const songText = (id: string) => invoke<string>("song_text", { id });
 export const previewText = (draft: { title: string; body: string; scripture: boolean; splitOnBlankLines: boolean }) =>
   invoke<Slide[]>("preview_text", draft);
 export const screens = () => invoke<Screen[]>("screens");
-export const route = (command: Routing) => invoke<void>("route", { command });
+export const route = (command: Exclude<Routing, { kind: "preview" }>) => invoke<null>("route", { command });
+export const selectPreview = (target: PreviewTarget) =>
+  invoke<PreviewState | null>("route", { command: { kind: "preview", target } satisfies Routing });
 export const outputFrame = (shown: string | null) => invoke<ProjectionFrame | null>("output_frame", { shown });
 export const readOperator = () => invoke<OperatorSnapshot>("operator_snapshot");
 export const onOperatorChanged = (receive: () => void) => subscribe<null>("operator-changed", receive);

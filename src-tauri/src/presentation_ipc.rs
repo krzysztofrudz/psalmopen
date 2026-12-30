@@ -92,11 +92,7 @@ fn notify_operator(app: &AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn operator_bootstrap(app: AppHandle) -> Result<OperatorBootstrap, String> {
-    let desktop = desktop(&app)?;
-    Ok(OperatorBootstrap {
-        deck: desktop.session.deck().to_vec(),
-        state: desktop.session.operator(),
-    })
+    Ok(desktop(&app)?.session.bootstrap())
 }
 
 #[tauri::command]
@@ -115,23 +111,23 @@ pub fn edit_queue(
     app: AppHandle,
     edit: crate::contracts::QueueEdit,
 ) -> Result<OperatorBootstrap, String> {
-    desktop(&app)?.session.edit(edit)?;
-    operator_bootstrap(app)
+    let mut desktop = desktop(&app)?;
+    desktop.session.edit(edit)?;
+    Ok(desktop.session.bootstrap())
 }
 
 #[tauri::command]
 pub async fn enqueue_song(app: AppHandle, id: String) -> Result<QueuedSong, String> {
-    let song = library::read_song(app.clone(), id).await?;
+    let song = library::read_song(app.clone(), id)
+        .await
+        .map_err(|_| "Cannot read stored song")?;
     on_main(&app, move |app| {
         let queued = {
             let mut desktop = desktop(app)?;
             let first_slide_id = desktop.session.enqueue(&song.title, &song.verses)?;
             QueuedSong {
                 first_slide_id,
-                presentation: OperatorBootstrap {
-                    deck: desktop.session.deck().to_vec(),
-                    state: desktop.session.operator(),
-                },
+                presentation: desktop.session.bootstrap(),
             }
         };
         // Appending never changes the audience frame, so no audience delivery is required.
@@ -162,8 +158,31 @@ pub async fn presentation_action(
     app: AppHandle,
     action: PresentationAction,
 ) -> Result<OperatorSnapshot, String> {
+    let library_play = if let PresentationAction::Library { song_id, index } = &action {
+        let request = desktop(&app)?.session.begin_library_play();
+        let song = library::read_song(app.clone(), song_id.clone()).await;
+        Some((request, song_id.clone(), song, *index))
+    } else {
+        None
+    };
     on_main(&app, move |app| {
-        let changed = desktop(app)?.session.apply(action)?;
+        let changed = {
+            let mut desktop = desktop(app)?;
+            let session = &mut desktop.session;
+            if let Some((request, song_id, song, index)) = library_play {
+                if !session.library_request_is_current(request) {
+                    return Ok(session.operator());
+                }
+                session.play_library(
+                    request,
+                    song_id,
+                    song.map_err(|_| "Cannot read stored song")?,
+                    index,
+                )?
+            } else {
+                session.apply(action)?
+            }
+        };
         if changed {
             publish(app)
         } else {

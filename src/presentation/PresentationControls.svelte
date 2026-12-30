@@ -2,9 +2,10 @@
   import type { Messages } from "./locale";
   import type { PresentationAction } from "../types/generated/PresentationAction";
 
-  let { text, available, canPrevious, canNext, blackout, action }: {
+  let { text, available, canMask, canPrevious, canNext, blackout, action }: {
     text: Messages;
     available: boolean;
+    canMask: boolean;
     canPrevious: boolean;
     canNext: boolean;
     blackout: boolean;
@@ -15,7 +16,7 @@
 <div class="controls">
   <button type="button" disabled={!available || !canPrevious} onclick={() => action({ kind: "previous" })}>{text.previous}</button>
   <button type="button" disabled={!available || !canNext} onclick={() => action({ kind: "next" })}>{text.next}</button>
-  <button type="button" disabled={!available} onclick={() => action({ kind: "setBlackout", enabled: !blackout })}>
+  <button type="button" disabled={!canMask} onclick={() => action({ kind: "setBlackout", enabled: !blackout })}>
     {blackout ? text.restore : text.blackout}
   </button>
 </div>

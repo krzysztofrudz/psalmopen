@@ -7,13 +7,21 @@
   import type { ImportSummary } from "../types/generated/ImportSummary";
   import type { SongMatch } from "../types/generated/SongMatch";
   import type { Messages } from "./locale";
+  import type { PreviewTarget } from "../types/generated/PreviewTarget";
+  import IconButton from "./IconButton.svelte";
 
-  let { text, available, queue, edit, action }: {
+  let { text, available, remaining, queue, edit, action, preview, selectedSong, currentSong, currentPart, currentLabel }: {
     text: Messages;
     available: boolean;
+    remaining: number;
     queue: (song: SongMatch) => void;
-    edit: (edit: QueueEdit) => void;
+    edit: (edit: QueueEdit) => Promise<boolean>;
     action: (action: PresentationAction) => void;
+    preview: (target: PreviewTarget) => void;
+    selectedSong?: string;
+    currentSong?: string;
+    currentPart?: number;
+    currentLabel: string;
   } = $props();
 
   let picker: HTMLInputElement;
@@ -24,6 +32,7 @@
   let importing = $state(false);
   let summary = $state<ImportSummary>();
   let searchFailed = $state(false);
+  let editFailed = $state(false);
   let importProblem = $state<"importError" | "fileTooLarge">();
   let request = 0;
   let timer: ReturnType<typeof setTimeout>;
@@ -35,9 +44,10 @@
   let opening = 0;
 
   async function open(song: SongMatch | null, confirmed = false) {
+    editFailed = false;
+    const token = ++opening;
     if (dirty && !confirmed) { replace = song; return; }
     replace = undefined;
-    const token = ++opening;
     try {
       const body = song ? await songText(song.id) : "";
       if (disposed || token !== opening) return;
@@ -45,7 +55,7 @@
       dirty = false;
       editing = true;
     } catch {
-      if (!disposed && token === opening) searchFailed = true;
+      if (!disposed && token === opening) editFailed = true;
     }
   }
 
@@ -120,23 +130,24 @@
 <section aria-label={text.library}>
   <div class="tools">
     {#if editing}
-      <button onclick={()=>{editing=false;replace=undefined;}}>← {text.library}</button>
+      <button onclick={()=>{editing=false;replace=undefined;opening++;}}>← {text.library}</button>
     {:else if draft}
       <button onclick={()=>{opening++;editing=true;replace=undefined;}}>{text.editText} {dirty?"•":""}</button>
     {/if}
-    <button class="new" onclick={()=>open(null)}>+ {text.newText}</button>
+    <button class="new" onclick={()=>open(null)}>{text.newText}</button>
   </div>
   {#if replace !== undefined}
     <div role="alert">
       {text.discard}
       <button onclick={()=>replace !== undefined && open(replace,true)}>{text.discardYes}</button>
-      <button onclick={()=>replace=undefined}>{text.cancel}</button>
+      <button onclick={()=>{opening++;replace=undefined;}}>{text.cancel}</button>
     </div>
   {/if}
+  {#if editFailed}<p role="alert">{text.songReadError}</p>{/if}
   {#if draft}
     <div hidden={!editing}>
       {#key draft}
-        <TextEditor {text} {available} {action} {edit} initial={draft} bind:dirty refresh={()=>load()}/>
+        <TextEditor {text} {available} {remaining} {action} {edit} initial={draft} bind:dirty refresh={()=>load()}/>
       {/key}
     </div>
   {/if}
@@ -165,13 +176,24 @@
   {:else}
     <ul aria-busy={searching} aria-label={text.library}>
       {#each songs as song (song.id)}
-        <li>
-          <button type="button" class="identity" disabled={searching} onclick={()=>open(song)}>
-            <strong>{song.title}</strong>
-            <small>{song.number ? `${song.number} · ` : ""}{song.book}{song.author ? ` · ${song.author}` : ""}</small>
-          </button>
-          <button type="button" aria-label={`${text.queueSong}: ${song.title}`}
-            disabled={!available || searching} onclick={() => queue(song)}>{text.queueSong}</button>
+        {const name = $derived(`${song.title} · ${song.book}${song.number ? ` · ${song.number}` : ""}`)}
+        {const inspect = () => preview({kind:"library", songId:song.id, index:0})}
+        {const reason = $derived(searching ? text.searching : !available ? text.pending : undefined)}
+        <li class="cue-row" aria-current={song.id === currentSong ? "true" : undefined}>
+          <div class="action-row">
+            <button type="button" class="row-title" disabled={searching} aria-pressed={song.id === selectedSong} onclick={inspect}>
+              <strong>{song.title}</strong>
+              <small>{song.number ? `${song.number} · ` : ""}{song.book}{song.author ? ` · ${song.author}` : ""}</small>
+              {#if song.id === selectedSong}<small class="row-preview">{text.preview}</small>{/if}
+            </button>
+            <div class="row-actions">
+              <IconButton icon="eye" label={text.showPreview} target={name} reason={searching ? text.searching : undefined} activate={inspect}/>
+              <IconButton icon="plus" label={text.add} target={name} reason={reason ?? (!remaining ? text.queueFull : undefined)} activate={() => queue(song)}/>
+              <IconButton icon="play" label={text.playSong} target={name} {reason} activate={() => action({kind:"library", songId:song.id, index:0})}/>
+              <IconButton icon="pencil" label={text.editCopy} target={name} reason={searching ? text.searching : undefined} activate={() => open(song)}/>
+            </div>
+          </div>
+          {#if song.id === currentSong}<small class="row-current">{currentLabel} · {text.part} {(currentPart ?? 0) + 1}</small>{/if}
         </li>
       {/each}
       {#if hasMore}<li><button type="button" disabled={searching} onclick={() => load(true)}>{text.more}</button></li>{/if}
@@ -190,11 +212,7 @@
   .tools button, li button { font-size: .9em; }
   .tools .new { color: var(--accent); }
   ul { margin: .55rem 0 0; padding: 0; max-height: 13rem; overflow: auto; list-style-type: none; }
-  li { padding: .45rem 0; display: flex; justify-content: space-between; align-items: center; gap: .55rem; }
   li + li { border-top: 1px solid var(--divider); }
-  li button { flex-shrink: 0; }
-  li .identity { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align:left; background:transparent; border-color:transparent; }
-  li .identity:hover { background:var(--control); }
   small { display: block; color: var(--muted); }
   p { margin: .5rem 0 0; font-size: .84rem; }
   [role="alert"] { color: var(--error); }

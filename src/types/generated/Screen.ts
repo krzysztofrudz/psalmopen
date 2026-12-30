@@ -2,4 +2,4 @@
 import type { CanvasSize } from "./CanvasSize";
 import type { Role } from "./Role";
 
-export type Screen = { key: string, number: number, name: string, operator: boolean, role: Role | null, confirmed: boolean, canvas: CanvasSize | null, };
+export type Screen = { key: string, number: number, name: string, operator: boolean, role: Role | null, confirmed: boolean, canvas: CanvasSize | null, acknowledgedRevision: string | null, };

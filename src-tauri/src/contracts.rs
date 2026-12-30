@@ -64,6 +64,8 @@ pub struct Screen {
     pub role: Option<Role>,
     pub confirmed: bool,
     pub canvas: Option<CanvasSize>,
+    #[serde(rename = "acknowledgedRevision")]
+    pub acknowledged_revision: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -82,8 +84,43 @@ pub enum Routing {
         key: Option<String>,
     },
     Preview {
-        id: u32,
+        target: PreviewTarget,
     },
+}
+
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum PreviewTarget {
+    Queue { slide_id: u32 },
+    Library { song_id: String, index: u32 },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PreviewState {
+    pub revision: String,
+    pub target: Option<PreviewTarget>,
+    pub slides: Vec<Slide>,
+}
+
+#[derive(Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub enum LiveOrigin {
+    Queue { entry: u32, slide_id: u32 },
+    Library { song_id: String, index: u32 },
+    Draft { index: u32 },
+    Removed,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +138,11 @@ pub enum PresentationAction {
     Publish {
         #[serde(rename = "slideId")]
         slide_id: u32,
+    },
+    Library {
+        #[serde(rename = "songId")]
+        song_id: String,
+        index: u32,
     },
     Previous,
     Next,
@@ -126,7 +168,9 @@ pub enum OutputStatus {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct OperatorSnapshot {
     pub revision: String,
+    pub frame_revision: String,
     pub live_slide: Slide,
+    pub live_origin: LiveOrigin,
     pub can_previous: bool,
     pub can_next: bool,
     pub playing: bool,
@@ -141,6 +185,9 @@ pub struct OperatorSnapshot {
 pub struct OperatorBootstrap {
     pub deck: Vec<Slide>,
     pub state: OperatorSnapshot,
+    pub preview: PreviewState,
+    #[serde(rename = "remainingCapacity")]
+    pub remaining_capacity: u32,
 }
 
 #[derive(Serialize)]
@@ -252,12 +299,36 @@ mod tests {
         let operator = serde_json::to_value(session.operator()).unwrap();
         assert_eq!(operator["liveSlide"]["id"], 2);
         assert_eq!(operator["revision"], "1");
+        assert_eq!(operator["frameRevision"], "1");
+        assert_eq!(
+            operator["liveOrigin"],
+            serde_json::json!({"kind":"queue","entry":2,"slideId":2})
+        );
         assert_eq!(operator["canNext"], true);
         assert_eq!(operator["canPrevious"], true);
         let audience = serde_json::to_value(session.audience()).unwrap();
         assert_eq!(audience["slide"]["id"], 2);
         assert_eq!(audience["revision"], "1");
         assert_eq!(audience.as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn preview_and_library_contract_use_string_song_ids_and_camel_case_fields() {
+        let target = serde_json::json!({"kind":"library","songId":"9007199254740993","index":1});
+        let action: PresentationAction = serde_json::from_value(target.clone()).unwrap();
+        assert!(
+            matches!(action, PresentationAction::Library { song_id, index: 1 } if song_id == "9007199254740993")
+        );
+        let route: Routing =
+            serde_json::from_value(serde_json::json!({"kind":"preview","target":target})).unwrap();
+        let Routing::Preview { target: decoded } = route else {
+            panic!("Expected preview route")
+        };
+        assert_eq!(serde_json::to_value(decoded).unwrap(), target);
+        assert_eq!(
+            serde_json::to_value(None::<PreviewState>).unwrap(),
+            serde_json::Value::Null
+        );
     }
 
     #[test]

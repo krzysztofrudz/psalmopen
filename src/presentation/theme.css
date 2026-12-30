@@ -6,6 +6,30 @@
   --badge-text: #fff;
 }
 
+.action-row, .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.action-row > .row-title {
+  flex: 1 1 7em;
+  min-width: 32px;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+[data-theme] .row-title:hover { background: var(--control-hover); }
+.row-actions { max-width: 100%; }
+.row-preview, .row-current { display: block; overflow-wrap: anywhere; }
+.row-preview { color: var(--accent); }
+.row-current { color: var(--live); }
+.cue-row { padding: 4px; border-inline-start: 3px solid transparent; }
+.cue-row[aria-current="true"] { border-inline-start-color: var(--live); }
+
 [data-theme="dark"] {
   color-scheme: dark;
   --workspace: #101923;

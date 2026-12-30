@@ -1,26 +1,38 @@
 <script lang="ts">
   import type { Slide } from "../types/generated/Slide";
+  import { partLabel, type Messages } from "./locale";
+  import IconButton from "./IconButton.svelte";
 
-  let { slides, selected, live, title, previewLabel, liveLabel, select }: {
+  let { slides, selected, live, text, liveLabel, select, play, playReason }: {
     slides: Slide[];
     selected?: number;
     live?: number;
-    title: string;
-    previewLabel: string;
+    text: Messages;
     liveLabel: string;
-    select: (id: number) => void;
+    select: (index: number) => void;
+    play: (index: number) => void;
+    playReason?: string;
   } = $props();
 </script>
 
 <nav aria-labelledby="slide-list-heading">
-  <h2 id="slide-list-heading">{title} ({slides.length})</h2>
-  <ol lang="pl">
+  <h2 id="slide-list-heading">{text.songParts} ({slides.length})</h2>
+  <ol>
     {#each slides as slide, index (slide.id)}
-      <li><button type="button" aria-pressed={slide.id === selected} onclick={() => select(slide.id)}>
-        <span>{index + 1}.</span> {slide.title}
-        {#if slide.id === selected}<small>{previewLabel}</small>{/if}
-        {#if slide.id === live}<small class="current">{liveLabel}</small>{/if}
-      </button></li>
+      {const name = $derived(partLabel(text, slide.name, index))}
+      <li class="cue-row" aria-current={index === live ? "true" : undefined}>
+        <div class="action-row">
+          <button type="button" class="row-title" aria-pressed={index === selected} onclick={() => select(index)}>
+            <span>{index + 1}.</span> {slide.text.split("\n")[0].slice(0,40)}
+            {#if index === selected}<small class="row-preview">{text.preview}</small>{/if}
+          </button>
+          <div class="row-actions">
+            <IconButton icon="eye" label={text.showPreview} target={name} activate={()=>select(index)}/>
+            <IconButton icon="play" label={text.playSlide} target={name} reason={playReason} activate={()=>play(index)}/>
+          </div>
+        </div>
+        {#if index === live}<small class="row-current">{liveLabel}</small>{/if}
+      </li>
     {/each}
   </ol>
 </nav>
@@ -29,8 +41,5 @@
   h2 { margin: 0 0 .65rem; font-size: 1rem; }
   ol { margin: 0; padding: 0; list-style: none; overflow: auto; max-height: 16rem; }
   li + li { margin-top: .35rem; }
-  button { width: 100%; text-align: left; }
   span { color: var(--muted); }
-  small { display: inline-block; margin-inline-start: .35rem; color: var(--accent); }
-  .current { color: var(--live); }
 </style>

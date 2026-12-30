@@ -4,10 +4,10 @@ import { projectionTargets } from "./projection-targets";
 import { referenceCanvas } from "./slide-layout";
 
 const screens: Screen[] = [
-  { key: "operator", name: "Laptop", number: 1, operator: true, role: null, confirmed: false, canvas: null },
-  { key: "first", name: "Projector", number: 2, operator: false, role: "live", confirmed: true, canvas: { width: 1200, height: 900 } },
-  { key: "second", name: "Wide", number: 3, operator: false, role: "live", confirmed: true, canvas: { width: 1600, height: 900 } },
-  { key: "third", name: "Portrait", number: 4, operator: false, role: "preview", confirmed: false, canvas: { width: 1080, height: 1920 } },
+  { key: "operator", name: "Laptop", number: 1, operator: true, role: null, confirmed: false, canvas: null, acknowledgedRevision: null },
+  { key: "first", name: "Projector", number: 2, operator: false, role: "live", confirmed: true, canvas: { width: 1200, height: 900 }, acknowledgedRevision: "1" },
+  { key: "second", name: "Wide", number: 3, operator: false, role: "live", confirmed: true, canvas: { width: 1600, height: 900 }, acknowledgedRevision: "1" },
+  { key: "third", name: "Portrait", number: 4, operator: false, role: "preview", confirmed: false, canvas: { width: 1080, height: 1920 }, acknowledgedRevision: null },
 ];
 
 describe("operator inspection targets", () => {

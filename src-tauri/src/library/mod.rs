@@ -285,6 +285,214 @@ pub async fn read_song(app: AppHandle, id: String) -> Result<StoredSong, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        contracts::{LiveOrigin, OutputStatus, PresentationAction, PreviewTarget, QueueEdit},
+        presentation::Session,
+    };
+
+    fn fixture(parts: &[&str]) -> StoredSong {
+        StoredSong {
+            title: "Test song".into(),
+            verses: parts.iter().map(|text| (*text).into()).collect(),
+            personal: false,
+        }
+    }
+
+    #[test]
+    fn imported_and_personal_parts_are_identical_in_preview_queue_and_playback() {
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize(&db).unwrap();
+        import_into(&mut db, import::parse(import::SAMPLE).unwrap()).unwrap();
+        import_into(
+            &mut db,
+            manual_song("Personal fixture", "A\n\nB\n---\nC", false).unwrap(),
+        )
+        .unwrap();
+        for query in ["Brzeg rzeki", "Personal fixture"] {
+            let id = search(&db, query, 0).unwrap().songs[0].id.clone();
+            let read = || stored_song(&db, id.parse().unwrap()).unwrap();
+            let mut session = Session::default();
+            let request = session.begin_preview();
+            let preview = session
+                .select_preview(
+                    request,
+                    PreviewTarget::Library {
+                        song_id: id.clone(),
+                        index: 0,
+                    },
+                    Some(read()),
+                )
+                .unwrap()
+                .unwrap();
+            let song = read();
+            session.enqueue(&song.title, &song.verses).unwrap();
+            let request = session.begin_library_play();
+            assert!(
+                session
+                    .play_library(request, id.clone(), read(), 0)
+                    .unwrap()
+            );
+            for (index, (queued, staged)) in session.bootstrap().deck[3..]
+                .iter()
+                .zip(&preview.slides)
+                .enumerate()
+            {
+                assert_eq!(queued.text, staged.text);
+                assert_eq!(session.audience().slide.text, staged.text);
+                assert!(
+                    matches!(session.operator().live_origin, LiveOrigin::Library { index: at, .. } if at == index as u32)
+                );
+                session.apply(PresentationAction::Next).unwrap();
+            }
+            assert!(!session.apply(PresentationAction::Next).unwrap());
+        }
+        assert!(stored_song(&db, i64::MAX).is_err());
+    }
+
+    #[test]
+    fn stored_play_is_detached_atomic_and_independent_of_capacity() {
+        let mut session = Session::default();
+        let song = || {
+            fixture(&[
+                "start\n\n---\ncontinued",
+                "middle",
+                "start\n\n---\ncontinued",
+            ])
+        };
+        session.enqueue("Full", &vec!["part".into(); 4997]).unwrap();
+        assert_eq!(session.bootstrap().remaining_capacity, 0);
+        assert!(session.enqueue("Overflow", &song().verses).is_err());
+        let request = session.begin_library_play();
+        assert!(
+            session
+                .play_library(request, "1".into(), song(), 4)
+                .is_err()
+        );
+        assert!(
+            session
+                .play_library(request, "1".into(), fixture(&["  "]), 0)
+                .is_err()
+        );
+        assert!(
+            session
+                .play_library(request, "1".into(), fixture(&vec!["x"; 5001]), 0)
+                .is_err()
+        );
+        assert_eq!(session.audience().revision, "0");
+        assert!(
+            session
+                .play_library(request, "1".into(), song(), 0)
+                .unwrap()
+        );
+        session.set_output(OutputStatus::Active);
+        assert!(session.acknowledge("1"));
+        assert!(
+            !session
+                .play_library(request, "1".into(), song(), 0)
+                .unwrap()
+        );
+        assert!(session.operator().confirmed);
+        let first = session.audience().slide;
+        assert!(
+            session
+                .play_library(request, "1".into(), song(), 2)
+                .unwrap()
+        );
+        assert_eq!(first.text, session.audience().slide.text);
+        assert_ne!(first.id, session.audience().slide.id);
+        assert!(!session.apply(PresentationAction::Next).unwrap());
+        assert_eq!(session.audience().revision, "2");
+        assert!(
+            session
+                .apply(PresentationAction::Publish { slide_id: 1 })
+                .unwrap()
+        );
+        assert!(matches!(
+            session.operator().live_origin,
+            LiveOrigin::Queue { slide_id: 1, .. }
+        ));
+    }
+
+    #[test]
+    fn stop_cancels_pending_library_play_and_blackout_does_not() {
+        let mut session = Session::default();
+        for was_playing in [true, false] {
+            let request = session.begin_library_play();
+            assert_eq!(session.apply(PresentationAction::Stop), Ok(was_playing));
+            assert!(
+                !session
+                    .play_library(request, "1".into(), fixture(&["late"]), 0)
+                    .unwrap()
+            );
+            assert_eq!(session.audience().revision, "1");
+            assert!(!session.operator().playing);
+        }
+        let request = session.begin_library_play();
+        session
+            .apply(PresentationAction::SetBlackout { enabled: true })
+            .unwrap();
+        assert!(
+            session
+                .play_library(request, "1".into(), fixture(&["masked"]), 0)
+                .unwrap()
+        );
+        assert_eq!(session.audience().revision, "3");
+        assert!(session.audience().blackout && session.operator().playing);
+        session
+            .apply(PresentationAction::SetBlackout { enabled: false })
+            .unwrap();
+        assert_eq!(session.audience().slide.text, "masked");
+    }
+
+    #[test]
+    fn preview_reads_are_ordered_and_identity_never_falls_back_to_queue() {
+        let mut session = Session::default();
+        let slow = session.begin_preview();
+        let newest = session.begin_preview();
+        session
+            .select_preview(
+                newest,
+                PreviewTarget::Library {
+                    song_id: "B".into(),
+                    index: 0,
+                },
+                Some(fixture(&["library B", "second"])),
+            )
+            .unwrap();
+        assert!(
+            session
+                .select_preview(
+                    slow,
+                    PreviewTarget::Library {
+                        song_id: "A".into(),
+                        index: 0
+                    },
+                    Some(fixture(&["library A"]))
+                )
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            session.preview_frame().slide.id,
+            session.audience().slide.id
+        );
+        assert_eq!(session.preview_frame().slide.text, "library B");
+        session.edit(QueueEdit::Remove { entry: 1 }).unwrap();
+        assert!(matches!(
+            session.operator().live_origin,
+            LiveOrigin::Removed
+        ));
+        assert_eq!(session.preview_frame().slide.text, "library B");
+        let request = session.begin_preview();
+        session
+            .select_preview(request, PreviewTarget::Queue { slide_id: 2 }, None)
+            .unwrap();
+        session.edit(QueueEdit::Remove { entry: 2 }).unwrap();
+        session.enqueue("New", &["new".into()]).unwrap();
+        assert!(session.bootstrap().preview.target.is_none());
+        assert!(session.preview_frame().blackout);
+        assert_eq!(session.audience().revision, "0");
+    }
 
     #[test]
     fn opening_an_imported_song_previews_every_verse_before_typing() {

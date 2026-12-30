@@ -34,6 +34,36 @@ notarize macOS apps.
   launch with `--virtual-audience` showed both windows, exercising the audience
   snapshot and readiness handshake. No physical projector was used.
 
+## Direct live playback and icon actions (2026-12-30)
+
+- Apple Silicon macOS 26.6.2: `pnpm verify` passed (32 frontend tests,
+  33 Rust tests, clean Svelte diagnostics, current bindings, Clippy and
+  formatting). `pnpm build` produced `PsalmOpen.app`. Both the change and
+  all six current OpenSpec items passed strict validation. Existing tool
+  pins, lockfiles, capabilities and projection assets were unchanged.
+- The uninstrumented release started the operator and virtual audience
+  windows in an isolated profile with outbound IP traffic blocked.
+- In a separate hands-on trial of the release with the virtual audience, the
+  operator reported that the tested behavior worked as expected. Individual
+  checklist steps were not reported separately.
+- An instrumented offline release rehearsal used 1170 × 732 and 800 × 572
+  logical-pixel WKWebView content areas, Polish and English, and Light, Dark
+  and System. It covered direct Play of duplicate-title songs, exact repeated
+  slides, staged publication, queue edits, frozen drafts, blackout, Stop and
+  reopening the virtual audience. Restart restored library data and theme and
+  reset the session. A lost append response reconciled without a duplicate;
+  a delayed preview response could not replace the newer selection.
+- Scripted pointer, hover and drag events and AppKit Enter and Space exercised
+  action isolation. Hit targets and action gaps met the planned minimums
+  across independent 65%, 100% and 180% zoom settings. The narrow-window run
+  verified tooltip dismissal on nested scrolling and anchor removal, and
+  listener and tooltip cleanup on teardown.
+- The test window could not render the active focus ring in the inactive
+  test session, and pointer input was scripted. Manual pointer and visual
+  focus verification remain open. The local run had only the built-in
+  display; routed external displays, a projector, a physical trackpad and
+  cable recovery were unverified. Windows, Linux and Intel macOS were not run.
+
 ## Adaptive projection text
 
 On Apple Silicon macOS, `pnpm verify` passed (25 TypeScript tests, 26 Rust

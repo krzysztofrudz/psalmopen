@@ -6,13 +6,16 @@
   import type { PresentationAction } from "../types/generated/PresentationAction";
   import type { Messages } from "./locale";
   import SlideCanvas from "./SlideCanvas.svelte";
+  import IconButton from "./IconButton.svelte";
+  import { partLabel } from "./locale";
 
-  let { text, initial, dirty = $bindable(), available, edit, action, refresh }: {
+  let { text, initial, dirty = $bindable(), available, remaining, edit, action, refresh }: {
     text: Messages;
     initial: { title: string; body: string };
     dirty: boolean;
     available: boolean;
-    edit: (edit: QueueEdit) => void;
+    remaining: number;
+    edit: (edit: QueueEdit) => Promise<boolean>;
     action: (action: PresentationAction) => void;
     refresh: () => Promise<void>;
   } = $props();
@@ -30,10 +33,11 @@
   let editor: HTMLTextAreaElement;
   let disposed = false;
   const draft = $derived({title, body, scripture, splitOnBlankLines});
-  const ready = $derived(available && !!slides[index]);
+  const reason = $derived(!available || saving ? text.pending : !slides[index] ? text.draftNotReady : undefined);
+  const draftName = $derived(`${text.draft} · ${slides[index]?.name || title.trim() || text.untitled}`);
 
   onMount(() => {
-    if (!initial.body) editor.focus();
+    editor.focus();
     return () => { disposed = true; };
   });
 
@@ -92,10 +96,13 @@
   <textarea hidden={full} rows="10" bind:this={editor} bind:value={body} disabled={saving}
     oninput={()=>dirty=true} aria-label={text.lyrics} placeholder={text.lyrics}></textarea>
   {#if full}<div class="full">{body}</div>{/if}
-  <div class="row">
+  <div class="row row-actions">
     <button disabled={saving || !body.trim()} onclick={save}>{text.save}</button>
-    <button disabled={!ready} onclick={()=>edit({kind:"text", ...draft})}>+ {text.add}</button>
-    <button class="publish" disabled={!ready} onclick={()=>action({kind:"draft", ...draft, index})}>▶ {text.live}</button>
+    <IconButton icon="plus" label={text.add} target={draftName}
+      reason={reason ?? (remaining < slides.length ? text.queueCapacity : undefined)}
+      activate={()=>void edit({kind:"text", ...draft})}/>
+    <IconButton icon="play" label={text.publishDraft} target={partLabel(text, draftName, index)} {reason}
+      activate={()=>action({kind:"draft", ...draft, index})}/>
   </div>
   {#if saved}<small role="status">{text.savedSong}: {saved}</small>{/if}
   {#if error}<small role="alert">{text[error]}</small>{/if}
@@ -118,6 +125,7 @@
 <style>
   .editor { display:grid; grid-template-columns:minmax(0,1fr); gap:.55em; }
   .row { display:flex; flex-wrap:wrap; align-items:center; gap:.4em; font-size:.9em; }
+  .row-actions { gap:max(4px,.4em); }
   input[type=text],textarea,.full {
     box-sizing:border-box; width:100%; min-width:0; color:inherit; font:inherit;
     background:var(--field); border:1px solid var(--field-border); border-radius:.4em; padding:.6em;
@@ -126,7 +134,6 @@
   textarea { resize:vertical; line-height:1.55; }
   .full { white-space:pre-wrap; overflow-wrap:anywhere; }
   .frame { aspect-ratio:16/9; }
-  .row .publish { margin-left:auto; background:var(--accent); color:var(--on-accent); font-weight:650; }
   small { color:var(--muted); }
   [role=alert] { color:var(--error); }
 </style>

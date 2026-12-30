@@ -13,6 +13,8 @@ and their verification notes are preserved on `legacy/electron`.
   physical projector checks remain open on macOS and Windows.
 - [Offline song library](changes/establish-offline-song-library/tasks.md):
   implementation tasks complete; awaiting spec consolidation and archive.
+- [Direct live playback and icon actions](changes/direct-live-playback-and-icon-actions/tasks.md):
+  direct publication, shared preview and accessible row actions for the Tauri operator.
 
 ## Consolidated specifications
 
