@@ -6,6 +6,8 @@
 - Read `openspec/STATUS.md` and the relevant change before editing.
   Verify before checking off tasks and update documentation alongside behavior.
 - Write code, comments, documentation and commit messages in English.
+- Follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+  for commit messages: `type(scope): description`, with an optional scope.
 - Keep shared state, business logic and native integration in Rust. Use
   small modules, explicit `Result` errors and thin Tauri commands.
 - Use Svelte 5 Runes, strict TypeScript and native CSS for local UI state
