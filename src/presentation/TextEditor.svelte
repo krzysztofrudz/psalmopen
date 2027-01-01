@@ -6,15 +6,20 @@
   import type { PresentationAction } from "../types/generated/PresentationAction";
   import type { Messages } from "./locale";
   import SlideCanvas from "./SlideCanvas.svelte";
+  import IconButton from "./IconButton.svelte";
+  import { partLabel } from "./locale";
+  import { draftTitleTooLong } from "./draftTitle";
 
-  let { text, initial, dirty = $bindable(), available, edit, action, refresh }: {
+  let { text, initial, dirty = $bindable(), available, remaining, edit, action, refresh, saveAllowed = true }: {
     text: Messages;
     initial: { title: string; body: string };
     dirty: boolean;
     available: boolean;
-    edit: (edit: QueueEdit) => void;
+    remaining: number;
+    edit: (edit: QueueEdit) => Promise<boolean>;
     action: (action: PresentationAction) => void;
     refresh: () => Promise<void>;
+    saveAllowed?: boolean;
   } = $props();
 
   let title = $state(untrack(() => initial.title));
@@ -26,14 +31,17 @@
   let index = $state(0);
   let saving = $state(false);
   let saved = $state("");
-  let error = $state<"duplicateSong" | "saveSongError" | "previewError">();
+  let error = $state<"duplicateSong" | "saveSongError" | "previewError" | "titleLimit">();
   let editor: HTMLTextAreaElement;
   let disposed = false;
   const draft = $derived({title, body, scripture, splitOnBlankLines});
-  const ready = $derived(available && !!slides[index]);
+  const invalidTitle = $derived(draftTitleTooLong(title));
+  const reason = $derived(invalidTitle ? text.titleLimit
+    : !available || saving ? text.pending : !slides[index] ? text.draftNotReady : undefined);
+  const draftName = $derived(`${text.draft} · ${slides[index]?.name || title.trim() || text.untitled}`);
 
   onMount(() => {
-    if (!initial.body) editor.focus();
+    editor.focus();
     return () => { disposed = true; };
   });
 
@@ -43,23 +51,23 @@
     slides = [];
     error = undefined;
     saved = "";
-    if (!value.body.trim()) return;
+    if (invalidTitle || !value.body.trim()) return;
     const timer = setTimeout(async () => {
       try {
-        const next = await previewText(value);
-        if (active) {
+        const next = await previewText(value, () => active);
+        if (next && active) {
           slides = next;
           index = Math.min(index, next.length - 1);
         }
-      } catch {
-        if (active) error = "previewError";
+      } catch (reason) {
+        if (active) error = reason === "invalid-song-title" ? "titleLimit" : "previewError";
       }
     }, value.body === initial.body ? 0 : 80);
     return () => { active = false; clearTimeout(timer); };
   });
 
   async function save() {
-    if (saving || !body.trim()) return;
+    if (!saveAllowed || saving || invalidTitle || !body.trim()) return;
     saving = true;
     error = undefined;
     try {
@@ -69,7 +77,8 @@
       saved = song.title;
       await refresh();
     } catch (reason) {
-      if (!disposed) error = reason === "duplicate-song" ? "duplicateSong" : "saveSongError";
+      if (!disposed) error = reason === "invalid-song-title" ? "titleLimit"
+        : reason === "duplicate-song" ? "duplicateSong" : "saveSongError";
     } finally {
       if (!disposed) saving = false;
     }
@@ -78,7 +87,7 @@
 
 <div class="editor">
   <div class="row">
-    <input type="text" maxlength="160" disabled={saving} bind:value={title}
+    <input type="text" disabled={saving} bind:value={title} aria-invalid={invalidTitle}
       placeholder={`${scripture ? text.reference : text.songTitle} (${text.optional})`}
       aria-label={scripture ? text.reference : text.songTitle} oninput={()=>dirty=true}/>
     <label><input type="checkbox" disabled={saving} bind:checked={scripture} onchange={()=>dirty=true}/> {text.scripture}</label>
@@ -92,13 +101,17 @@
   <textarea hidden={full} rows="10" bind:this={editor} bind:value={body} disabled={saving}
     oninput={()=>dirty=true} aria-label={text.lyrics} placeholder={text.lyrics}></textarea>
   {#if full}<div class="full">{body}</div>{/if}
-  <div class="row">
-    <button disabled={saving || !body.trim()} onclick={save}>{text.save}</button>
-    <button disabled={!ready} onclick={()=>edit({kind:"text", ...draft})}>+ {text.add}</button>
-    <button class="publish" disabled={!ready} onclick={()=>action({kind:"draft", ...draft, index})}>▶ {text.live}</button>
+  <div class="row row-actions">
+    <button disabled={!saveAllowed || saving || invalidTitle || !body.trim()} onclick={save}>{text.save}</button>
+    <IconButton icon="plus" label={text.add} target={draftName}
+      reason={reason ?? (remaining < slides.length ? text.queueCapacity : undefined)}
+      activate={()=>void edit({kind:"text", ...draft})}/>
+    <IconButton icon="play" label={text.publishDraft} target={partLabel(text, draftName, index)} {reason}
+      activate={()=>action({kind:"draft", ...draft, index})}/>
   </div>
   {#if saved}<small role="status">{text.savedSong}: {saved}</small>{/if}
-  {#if error}<small role="alert">{text[error]}</small>{/if}
+  {#if invalidTitle}<small role="alert">{text.titleLimit}</small>
+  {:else if error}<small role="alert">{text[error]}</small>{/if}
   {#if slides.length}
     <div class="row">
       <button disabled={!index} aria-label={text.earlier} onclick={()=>index--}>←</button>
@@ -118,6 +131,7 @@
 <style>
   .editor { display:grid; grid-template-columns:minmax(0,1fr); gap:.55em; }
   .row { display:flex; flex-wrap:wrap; align-items:center; gap:.4em; font-size:.9em; }
+  .row-actions { gap:max(4px,.4em); }
   input[type=text],textarea,.full {
     box-sizing:border-box; width:100%; min-width:0; color:inherit; font:inherit;
     background:var(--field); border:1px solid var(--field-border); border-radius:.4em; padding:.6em;
@@ -126,7 +140,6 @@
   textarea { resize:vertical; line-height:1.55; }
   .full { white-space:pre-wrap; overflow-wrap:anywhere; }
   .frame { aspect-ratio:16/9; }
-  .row .publish { margin-left:auto; background:var(--accent); color:var(--on-accent); font-weight:650; }
   small { color:var(--muted); }
   [role=alert] { color:var(--error); }
 </style>

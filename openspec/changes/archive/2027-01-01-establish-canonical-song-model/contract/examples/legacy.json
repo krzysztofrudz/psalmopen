@@ -1,0 +1,24 @@
+{
+  "modelVersion": "draft-1",
+  "title": "Kopia",
+  "origin": {
+    "format": "legacy"
+  },
+  "sections": [
+    {
+      "id": "s1",
+      "kind": "lyrics",
+      "slides": [
+        "Powtórzenie"
+      ]
+    },
+    {
+      "id": "s2",
+      "kind": "lyrics",
+      "slides": [
+        "Powtórzenie"
+      ]
+    }
+  ],
+  "arrangements": []
+}

@@ -5,37 +5,55 @@
   import type { Role } from "../types/generated/Role";
   import type { Routing } from "../types/generated/Routing";
   import type { Messages } from "./locale";
-  let { text, selected, targets = $bindable() }: {
-    text: Messages; selected?: number; targets: Screen[];
+  import { physicalReceipt } from "./delivery";
+  let { text, frame, previewFrame, blackedOut, playing, targets = $bindable(), unknown = $bindable() }: {
+    text: Messages; frame?: string; previewFrame?: string;
+    blackedOut: boolean; playing: boolean; targets: Screen[]; unknown: boolean;
   } = $props();
   let error = $state(false);
   let lost = $state(false);
   let disposed = false;
   let request = 0;
+  let assigning = $state(false);
   let drag = $state<{role: Role; source: string | null}>();
   let over = $state("");
   async function refresh() {
+    if (assigning) return;
     const token = ++request;
     try {
       const next = await screens();
       if (disposed || token !== request) return;
       if (targets.some(old => old.role && !next.some(s => s.key === old.key))) lost = true;
       targets = next;
-    } catch { if (!disposed) error = true; }
+      unknown = false;
+    } catch {
+      if (!disposed && token === request) unknown = true;
+    }
   }
-  async function send(command: Routing) {
+  async function send(command: Exclude<Routing, { kind: "preview" }>) {
+    if (assigning) return;
+    const changesRoute = command.kind !== "identify";
+    if (changesRoute) {
+      assigning = true;
+      request++;
+      unknown = true;
+      targets = targets.map(screen =>
+        screen.key === command.key || (command.kind === "assign" && screen.key === command.source)
+          ? { ...screen, confirmed: false, acknowledgedRevision: null } : screen);
+    }
     try {
       await route(command);
       if (disposed) return;
       if (command.kind === "assign") lost = false;
       error = false;
-      await refresh();
     } catch { if (!disposed) error = true; }
+    finally {
+      if (changesRoute) {
+        assigning = false;
+        if (!disposed) await refresh();
+      }
+    }
   }
-  $effect(() => {
-    const id = selected;
-    if (id) void route({kind:"preview", id}).catch(() => { if (!disposed) error = true; });
-  });
   onMount(() => {
     void refresh();
     const timer = setInterval(refresh, 550);
@@ -76,7 +94,7 @@
       {#if screen.operator}
         <small>{text.operator}</small>
       {:else}
-        <select aria-label={screen.name} value={screen.role ?? ""} onchange={event => {
+        <select aria-label={screen.name} disabled={assigning} value={screen.role ?? ""} onchange={event => {
           const role = event.currentTarget.value;
           void send(role ? {kind:"assign",key:screen.key,role:role as Role,source:null} : {kind:"detach",key:screen.key});
         }}>
@@ -84,7 +102,9 @@
         </select>
         {#if screen.role}
           <span role="group" draggable="true" ondragstart={event => start(event,screen.role!,screen.key)} ondragend={finish}>⠿ {text.move}</span>
-          <small>{screen.confirmed ? text.delivered : text.waiting}</small>
+          <small>{screen.role === "live"
+            ? !playing ? text.idle : blackedOut ? text.blackedOut : text[physicalReceipt(screen, frame, unknown)]
+            : text[physicalReceipt(screen, previewFrame, unknown)]}</small>
           <button onclick={() => send({kind:"detach",key:screen.key})}>{text.detach}</button>
         {/if}
       {/if}

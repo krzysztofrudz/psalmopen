@@ -1,88 +1,178 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import type { Slide } from "../types/generated/Slide";
   import type { QueueEdit } from "../types/generated/QueueEdit";
-  import type { Messages } from "./locale";
-  let {deck,text,selected,live,available,select,openPreview,edit}:{
-    deck:Slide[]; text:Messages; selected?:number; live?:number; available:boolean;
-    select:(id:number)=>void; openPreview:(id:number)=>void; edit:(edit:QueueEdit)=>void;
-  }=$props();
-  const groups=$derived.by(()=>{
-    const result:Slide[][]=[];
-    for(const slide of deck) {
-      if(result.at(-1)?.[0].entry!==slide.entry) result.push([]);
-      result.at(-1)!.push(slide);
+  import { partLabel, type Messages } from "./locale";
+  import IconButton from "./IconButton.svelte";
+  import { queueGroups, acceptsDrop, type QueuePosition } from "./queue-rows";
+
+  let {deck, text, selected, live, currentLabel, available, remaining, openPreview, play, edit}: {
+    deck: Slide[];
+    text: Messages;
+    selected?: number;
+    live?: number;
+    currentLabel: string;
+    available: boolean;
+    remaining: number;
+    openPreview: (id: number) => void;
+    play: (id: number) => void;
+    edit: (edit: QueueEdit) => Promise<boolean>;
+  } = $props();
+
+  const groups = $derived(queueGroups(deck, selected, live));
+  const pending = $derived(available ? undefined : text.pending);
+  let root: HTMLDivElement;
+  let drag = $state<QueuePosition>();
+  let over = $state<string>();
+  let dragged = false;
+  const key = (position: QueuePosition) => position.whole ? `entry-${position.entry}` : `slide-${position.id}`;
+  const entryPosition = (first: Slide): QueuePosition => ({id:first.id, entry:first.entry, whole:true});
+  const slidePosition = (part: Slide): QueuePosition => ({id:part.id, entry:part.entry, whole:false});
+
+  async function reorder(from: QueuePosition, to: QueuePosition | undefined, control: string, active: Element | null) {
+    if (!available || !acceptsDrop(from, to)) return;
+    if (!await edit({kind:"move", id:from.id, target:to.id, whole:from.whole})) return;
+    await tick();
+    if (document.activeElement === active || document.activeElement === document.body) {
+      root.querySelector<HTMLElement>(`[data-cue="${key(from)}"] > .action-row [data-icon="${control}"]`)?.focus();
     }
-    return result.map(group=>{
-      const chosen=group.find(s=>s.id===selected);
-      const preview = chosen ?? group.find(s=>!s.omitted) ?? group[0];
-      return {group,first:group[0],current:group.find(s=>s.id===live),chosen,preview};
-    });
-  });
-  let drag:{id:number;whole:boolean}|undefined;
-  let targetEntry = $state<number>();
-  function reorder(id:number,target:number,whole:boolean) {
-    if(id!==target) edit({kind:"move",id,target,whole});
   }
-  function grab(e:DragEvent,id:number,whole:boolean) {
-    e.stopPropagation();
-    e.dataTransfer?.setData("text/plain",String(id));
-    drag={id,whole};
+  function grab(event: DragEvent, position: QueuePosition) {
+    event.stopPropagation();
+    if (!available) { event.preventDefault(); return; }
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(position.id));
+    }
+    drag = position;
+    dragged = true;
   }
-  function drop(e:DragEvent,target:number,whole:boolean) {
-    if(!drag||drag.whole!==whole)return;
-    e.preventDefault();e.stopPropagation();
-    reorder(drag.id,target,whole);
-    drag=undefined;
-    targetEntry=undefined;
+  function clearDrag() { drag = undefined; over = undefined; }
+  function hover(event: DragEvent, position: QueuePosition) {
+    if (!drag) return;
+    event.stopPropagation();
+    if (!available || !acceptsDrop(drag, position)) { over = undefined; return; }
+    event.preventDefault();
+    over = key(position);
+  }
+  function drop(event: DragEvent, position: QueuePosition) {
+    if (!drag) return;
+    event.stopPropagation();
+    if (acceptsDrop(drag, position)) {
+      event.preventDefault();
+      void reorder(drag, position, "grip", document.activeElement);
+    }
+    clearDrag();
+  }
+  async function remove(entry: number, index: number, row: HTMLElement | null) {
+    const active = document.activeElement;
+    const restoreFocus = row?.contains(active);
+    if (!await edit({kind:"remove", entry})) return;
+    await tick();
+    if (restoreFocus && document.activeElement === document.body) {
+      const next = groups[Math.min(index, groups.length - 1)];
+      const target = next
+        ? root.querySelector<HTMLElement>(`[data-cue="entry-${next.first.entry}"] > .action-row .row-title`)
+        : root.querySelector<HTMLElement>("[data-empty-queue]");
+      target?.focus();
+    }
+  }
+  function guardClick(event: MouseEvent) {
+    if (dragged && event.detail !== 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      dragged = false;
+    }
   }
 </script>
-{#snippet arrows(id:number,prev:number|undefined,next:number|undefined,whole:boolean)}
-  <button disabled={!available||!prev} aria-label={text.earlier} onclick={()=>prev&&reorder(id,prev,whole)}>↑</button>
-  <button disabled={!available||!next} aria-label={text.later} onclick={()=>next&&reorder(id,next,whole)}>↓</button>
+
+{#snippet grip(position: QueuePosition, earlier: QueuePosition | undefined, later: QueuePosition | undefined, name: string)}
+  <IconButton icon="grip" label={text.reorder} target={name} reason={pending ?? (!earlier && !later ? text.noMove : undefined)}
+    dragStart={event=>grab(event,position)} dragEnd={clearDrag}
+    move={direction=>void reorder(position, direction < 0 ? earlier : later, "grip", document.activeElement)}/>
 {/snippet}
-{#if !groups.length}<small>{text.emptyQueue}</small>{/if}
-<ol>
-  {#each groups as {group,first,current,chosen,preview},i (first.entry)}
-    <li class={{current:!!current, target:targetEntry===first.entry}}
-      ondragover={e=>{if(drag?.whole){e.preventDefault();targetEntry=first.entry;}}}
-      ondrop={e=>drop(e,first.id,true)}>
-      <div role="group" draggable="true" ondragstart={e=>grab(e,first.id,true)} ondragend={()=>{drag=undefined;targetEntry=undefined;}}>
-        <button class="name" aria-pressed={!!chosen} onclick={()=>select(preview.id)}>⠿ {i+1}. {first.name}</button>
-        <button class="preview" aria-label={`${text.showPreview}: ${first.name}`}
-          onclick={()=>openPreview(preview.id)}>{text.showPreview}</button>
-        {@render arrows(first.id,groups[i-1]?.first.id,groups[i+1]?.first.id,true)}
-        <button disabled={!available} aria-label={`${text.remove}: ${first.name}`}
-          onclick={()=>edit({kind:"remove",entry:first.entry})}>{text.remove}</button>
-      </div>
-      {#if current}<small>{text.currentSlide}: {current.title}</small>{/if}
-      {#if chosen}
-        <ol>
-          {#each group as part,j (part.id)}
-            <li draggable="true" ondragstart={e=>grab(e,part.id,false)} ondragend={()=>drag=undefined}
-                ondragover={e=>e.preventDefault()} ondrop={e=>drop(e,part.id,false)}>
-              <div>
-                <button class="name" aria-pressed={part.id===selected} onclick={()=>select(part.id)}>
-                  {j+1}. {part.text.split("\n")[0].slice(0,40)}
-                </button>
-                {@render arrows(part.id,group[j-1]?.id,group[j+1]?.id,false)}
-                <button disabled={!available} onclick={()=>edit({kind:"repeat",id:part.id})}>+ {text.repeat}</button>
-                <button disabled={!available} onclick={()=>edit({kind:"omit",id:part.id})}>{part.omitted?text.include:text.omit}</button>
-              </div>
-            </li>
-          {/each}
-        </ol>
-      {/if}
-    </li>
-  {/each}
-</ol>
+
+{#snippet arrows(position: QueuePosition, earlier: QueuePosition | undefined, later: QueuePosition | undefined, name: string)}
+  <IconButton icon="up" label={text.earlier} target={name} reason={pending ?? (!earlier ? text.moveBoundary : undefined)}
+    activate={event=>void reorder(position, earlier, "up", event.currentTarget as HTMLElement)}/>
+  <IconButton icon="down" label={text.later} target={name} reason={pending ?? (!later ? text.moveBoundary : undefined)}
+    activate={event=>void reorder(position, later, "down", event.currentTarget as HTMLElement)}/>
+{/snippet}
+
+<svelte:window onkeydown={event=>{if(event.key==="Escape")clearDrag();}}
+  ondragend={clearDrag}/>
+<div bind:this={root} onclickcapture={guardClick} onpointerdowncapture={()=>{dragged=false;}}>
+  {#if !groups.length}<p data-empty-queue tabindex="-1">{text.emptyQueue}</p>{/if}
+  <ol>
+    {#each groups as {group, first, current, chosen, preview, firstIncluded}, i (first.entry)}
+      {const position = $derived(entryPosition(first))}
+      {const earlier = $derived(i > 0 ? entryPosition(groups[i-1].first) : undefined)}
+      {const later = $derived(i + 1 < groups.length ? entryPosition(groups[i+1].first) : undefined)}
+      {const name = $derived(`${text.entry} ${i+1} · ${first.name}`)}
+      <li class={["cue-row", {target:over === key(position)}]} aria-current={current ? "true" : undefined}
+        data-cue={key(position)} ondragover={event=>hover(event,position)} ondrop={event=>drop(event,position)}
+        ondragleave={event=>{if (!event.currentTarget.contains(event.relatedTarget as Node | null) && over === key(position)) over=undefined;}}>
+        <div class="action-row">
+          {@render grip(position,earlier,later,name)}
+          <button type="button" class="row-title" aria-pressed={!!chosen}
+            onclick={()=>openPreview(preview.id)}>{i+1}. {first.name}
+            {#if chosen}<small class="row-preview">{text.preview}</small>{/if}
+          </button>
+          <div class="row-actions">
+            <IconButton icon="eye" label={text.showPreview} target={name} activate={()=>openPreview(preview.id)}/>
+            <IconButton icon="play" label={text.playEntry} target={name}
+              reason={pending ?? (!firstIncluded ? text.noIncluded : undefined)}
+              activate={()=>{if(firstIncluded)play(firstIncluded.id);}}/>
+            {@render arrows(position,earlier,later,name)}
+            <IconButton icon="trash" label={text.removeEntry} target={name} reason={pending}
+              activate={(event)=>void remove(first.entry,i,(event.currentTarget as HTMLElement).closest<HTMLElement>("[data-cue]"))}/>
+          </div>
+        </div>
+        {#if current}<small class="row-current">{currentLabel} · {text.part} {group.indexOf(current)+1}</small>{/if}
+        {#if chosen}
+          <ol>
+            {#each group as part, j (part.id)}
+              {const position = $derived(slidePosition(part))}
+              {const earlier = $derived(j > 0 ? slidePosition(group[j-1]) : undefined)}
+              {const later = $derived(j + 1 < group.length ? slidePosition(group[j+1]) : undefined)}
+              {const targetName = $derived(partLabel(text,name,j))}
+              <li class={["cue-row", {target:over === key(position)}]} aria-current={part.id === live ? "true" : undefined}
+                data-cue={key(position)}
+                ondragover={event=>hover(event,position)}
+                ondrop={event=>drop(event,position)}
+                ondragleave={event=>{if (!event.currentTarget.contains(event.relatedTarget as Node | null) && over === key(position)) over=undefined;}}>
+                <div class="action-row">
+                  {@render grip(position,earlier,later,targetName)}
+                  <button type="button" class="row-title" aria-pressed={part.id === selected} onclick={()=>openPreview(part.id)}>
+                    {j+1}. {part.text.split("\n")[0].slice(0,40)}
+                    {#if part.omitted}<small>{text.skipped}</small>{/if}
+                    {#if part.id === selected}<small class="row-preview">{text.preview}</small>{/if}
+                  </button>
+                  <div class="row-actions">
+                    <IconButton icon="eye" label={text.showPreview} target={targetName} activate={()=>openPreview(part.id)}/>
+                    <IconButton icon="play" label={text.playSlide} target={targetName}
+                      reason={pending ?? (part.omitted ? text.previewSkipped : undefined)} activate={()=>play(part.id)}/>
+                    {@render arrows(position,earlier,later,targetName)}
+                    <IconButton icon="repeat" label={text.repeat} target={targetName}
+                      reason={pending ?? (!remaining ? text.queueFull : undefined)} activate={()=>void edit({kind:"repeat",id:part.id})}/>
+                    <IconButton icon={part.omitted ? "include" : "skip"} label={part.omitted ? text.include : text.omit}
+                      target={targetName} reason={pending} activate={()=>void edit({kind:"omit",id:part.id})}/>
+                  </div>
+                </div>
+                {#if part.id === live}<small class="row-current">{currentLabel}</small>{/if}
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      </li>
+    {/each}
+  </ol>
+</div>
+
 <style>
   ol { padding:0; margin:0; list-style:none; }
-  ol ol { padding-left:.65em; font-size:.86em; }
-  li { margin:.3em 0; padding:.22em; border-left:2px solid var(--panel-border); }
-  .current { border-color:var(--live); }
-  .target { outline:2px solid var(--accent); }
-  small { color:var(--live); }
-  div { display:flex; flex-wrap:wrap; gap:.3em; align-items:center; cursor:grab; }
-  .name { flex:1 1 7em; text-align:left; }
-  div .preview { border-color:var(--accent-border); color:var(--accent); }
+  ol ol { padding-inline-start:.5em; }
+  li { margin-block:.3em; }
+  .target { outline:2px solid var(--accent); outline-offset:-2px; }
+  small { overflow-wrap:anywhere; }
 </style>

@@ -1,0 +1,42 @@
+[
+  {
+    "token": "-1",
+    "expect": "valid"
+  },
+  {
+    "token": "0",
+    "expect": "valid"
+  },
+  {
+    "token": "1",
+    "expect": "valid"
+  },
+  {
+    "token": "24",
+    "expect": "valid"
+  },
+  {
+    "token": "0.0",
+    "expect": "wire"
+  },
+  {
+    "token": "1e0",
+    "expect": "wire"
+  },
+  {
+    "token": "-0",
+    "expect": "wire"
+  },
+  {
+    "token": "1.5",
+    "expect": "wire"
+  },
+  {
+    "token": "-2",
+    "expect": "schema"
+  },
+  {
+    "token": "25",
+    "expect": "schema"
+  }
+]

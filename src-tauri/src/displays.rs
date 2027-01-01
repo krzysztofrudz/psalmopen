@@ -1,6 +1,9 @@
 use crate::{
-    contracts::{AudienceSnapshot, CanvasSize, ProjectionFrame, Role, Routing, Screen},
-    local_page,
+    contracts::{
+        AudienceSnapshot, CanvasSize, PreviewState, PreviewTarget, ProjectionFrame, Role, Routing,
+        Screen,
+    },
+    library, local_page,
     presentation_ipc::desktop,
 };
 use std::{collections::HashMap, sync::Mutex, time::Duration};
@@ -36,12 +39,14 @@ struct Output {
     label: String,
     acknowledged: Option<String>,
     mode: DisplayMode,
+    mode_revision: u64,
 }
 
 impl Output {
     fn update_mode(&mut self, mode: DisplayMode) {
         if self.mode != mode {
             self.mode = mode;
+            self.mode_revision += 1;
             self.acknowledged = None;
         }
     }
@@ -52,7 +57,10 @@ impl Output {
         shown: Option<&str>,
     ) -> Option<ProjectionFrame> {
         let canvas = self.mode.canvas();
-        let token = format!("{}:{}x{}", snapshot.revision, canvas.width, canvas.height);
+        let token = format!(
+            "{}:{}:{}x{}",
+            snapshot.revision, self.mode_revision, canvas.width, canvas.height
+        );
         if shown == Some(token.as_str()) {
             self.acknowledged = Some(snapshot.revision);
             None
@@ -69,7 +77,6 @@ impl Output {
 #[derive(Default)]
 struct Layout {
     routes: HashMap<String, Output>,
-    preview: Option<u32>,
     counter: u64,
 }
 
@@ -231,30 +238,38 @@ pub async fn screens(app: AppHandle) -> Result<Vec<Screen>, String> {
         close(&app, &k)?;
     }
     refresh_modes(&app, &list).await?;
-    let live = desktop(&app)?.session.audience().revision;
     let map = layout(&app)?;
-    Ok(list
-        .iter()
-        .enumerate()
-        .map(|(i, m)| {
-            let k = key(m);
-            let route = map.routes.get(&k);
-            Screen {
-                operator: k == operator,
-                key: k,
-                number: i as u32 + 1,
-                name: names[i].clone(),
-                role: route.map(|r| r.role),
-                canvas: route.map(|r| r.mode.canvas()),
-                confirmed: route.is_some_and(|r| {
-                    r.acknowledged.as_ref().is_some_and(|ack| match r.role {
-                        Role::Live => *ack == live,
-                        Role::Preview => Some(ack) == map.preview.map(|id| id.to_string()).as_ref(),
-                    })
-                }),
-            }
-        })
-        .collect())
+    let (live, preview) = {
+        let desktop = desktop(&app)?;
+        (
+            desktop.session.audience().revision,
+            desktop.session.preview_revision(),
+        )
+    };
+    crate::wire::checked(
+        list.iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let k = key(m);
+                let route = map.routes.get(&k);
+                Screen {
+                    operator: k == operator,
+                    key: k,
+                    number: i as u32 + 1,
+                    name: names[i].clone(),
+                    role: route.map(|r| r.role),
+                    canvas: route.map(|r| r.mode.canvas()),
+                    confirmed: route.is_some_and(|r| {
+                        r.acknowledged.as_ref().is_some_and(|ack| match r.role {
+                            Role::Live => *ack == live,
+                            Role::Preview => *ack == preview,
+                        })
+                    }),
+                    acknowledged_revision: route.and_then(|route| route.acknowledged.clone()),
+                }
+            })
+            .collect(),
+    )
 }
 
 fn create(app: &AppHandle, m: &Monitor, badge: Option<String>) -> Result<WebviewWindow, String> {
@@ -308,11 +323,62 @@ fn create(app: &AppHandle, m: &Monitor, badge: Option<String>) -> Result<Webview
 }
 
 #[tauri::command]
-pub async fn route(app: AppHandle, command: Routing) -> Result<(), String> {
+pub async fn route(app: AppHandle, command: Routing) -> Result<Option<PreviewState>, String> {
     match command {
-        Routing::Preview { id } => {
-            desktop(&app)?.session.index(id)?;
-            layout(&app)?.preview = Some(id);
+        Routing::Preview { target } => {
+            if let PreviewTarget::Review { song_id, index: 0 } = &target {
+                let id = library::song_id(song_id)?;
+                let request = desktop(&app)?.session.begin_preview();
+                let parts = library::read_review(app.clone(), id).await;
+                let mut desktop = desktop(&app)?;
+                if !desktop.session.preview_request_is_current(request) {
+                    return Ok(None);
+                }
+                return desktop
+                    .session
+                    .review_preview(request, id.to_string(), parts?)
+                    .map_err(str::to_owned);
+            }
+            let (request, read_id) = {
+                let mut desktop = desktop(&app)?;
+                let session = &mut desktop.session;
+                let request = session.begin_preview();
+                match &target {
+                    PreviewTarget::Library { song_id, index } => {
+                        if *index != 0 {
+                            return Err("Stale preview".into());
+                        }
+                        (request, library::song_id(song_id)?.to_string())
+                    }
+                    _ => {
+                        return session
+                            .select_preview(request, target, None)
+                            .map_err(str::to_owned);
+                    }
+                }
+            };
+            let song = library::read_song(app.clone(), read_id.clone()).await;
+            let mut desktop = desktop(&app)?;
+            let session = &mut desktop.session;
+            if !session.preview_request_is_current(request) {
+                return Ok(None);
+            }
+            return session
+                .select_preview(
+                    request,
+                    PreviewTarget::Library {
+                        song_id: read_id,
+                        index: 0,
+                    },
+                    Some(song.map_err(|error| {
+                        if error == "arrangement-required" {
+                            error
+                        } else {
+                            "Cannot read stored song".into()
+                        }
+                    })?),
+                )
+                .map_err(str::to_owned);
         }
         Routing::Detach { key: target } => {
             let keys: Vec<_> = layout(&app)?.routes.keys().cloned().collect();
@@ -364,6 +430,7 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<(), String> {
                     role,
                     acknowledged: None,
                     mode: DisplayMode::for_monitor(m),
+                    mode_revision: 0,
                 },
             );
             if let Err(error) = show(&window, m, false).await {
@@ -377,7 +444,7 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 #[tauri::command]
@@ -387,25 +454,15 @@ pub fn output_frame(
 ) -> Result<Option<ProjectionFrame>, String> {
     let app = window.app_handle();
     let mut map = layout(app)?;
-    let preview = map.preview;
     let Some(route) = map.routes.values_mut().find(|r| r.label == window.label()) else {
         return Ok(None);
     };
     let state = desktop(app)?;
     let frame = match route.role {
         Role::Live => state.session.audience(),
-        Role::Preview => {
-            let Some(id) = preview else {
-                return Ok(None);
-            };
-            AudienceSnapshot {
-                revision: id.to_string(),
-                slide: state.session.deck()[state.session.index(id)?].clone(),
-                blackout: false,
-            }
-        }
+        Role::Preview => state.session.preview_frame(),
     };
-    Ok(route.frame(frame, shown.as_deref()))
+    crate::wire::checked(route.frame(frame, shown.as_deref()))
 }
 
 #[cfg(test)]
@@ -419,6 +476,7 @@ mod tests {
             role: Role::Live,
             label: "projection-1".into(),
             acknowledged: None,
+            mode_revision: 0,
             mode: DisplayMode {
                 size: PhysicalSize::new(2400, 1800),
                 scale: 2.0,
@@ -465,5 +523,40 @@ mod tests {
                 .frame(session.audience(), Some(&second.token))
                 .is_none()
         );
+        output.update_mode(DisplayMode {
+            size: PhysicalSize::new(2400, 1800),
+            scale: 2.0,
+        });
+        assert!(
+            output
+                .frame(session.audience(), Some(&first.token))
+                .is_some()
+        );
+        assert!(output.acknowledged.is_none());
+    }
+
+    #[test]
+    fn clearing_a_preview_replaces_the_rendered_frame_without_changing_live() {
+        let mut output = Output {
+            role: Role::Preview,
+            label: "projection-1".into(),
+            acknowledged: None,
+            mode: DisplayMode {
+                size: PhysicalSize::new(1200, 900),
+                scale: 1.0,
+            },
+            mode_revision: 0,
+        };
+        let mut session = Session::default();
+        let before = output.frame(session.preview_frame(), None).unwrap();
+        session
+            .edit(crate::contracts::QueueEdit::Remove { entry: 1 })
+            .unwrap();
+        let cleared = output
+            .frame(session.preview_frame(), Some(&before.token))
+            .unwrap();
+        assert!(cleared.snapshot.blackout && cleared.snapshot.slide.text.is_empty());
+        assert_eq!(session.audience().revision, "0");
+        assert!(!session.audience().blackout);
     }
 }

@@ -33,6 +33,9 @@ test.each(["light", "dark"])("%s operator text and active states have sufficient
   contrast("live", "panel");
   contrast("error", "panel");
   contrast("on-accent", "accent");
+  contrast("accent", "control-hover", 3);
+  contrast("accent", "toolbar", 3);
+  contrast("text", "control-hover", 3);
   contrast("tooltip-text", "tooltip");
   contrast("text", "danger-hover");
   contrast("highlight", "workspace", 3);

@@ -1,11 +1,13 @@
 use crate::{
     contracts::{
         AudienceSnapshot, OperatorBootstrap, OperatorSnapshot, OutputStatus, PresentationAction,
-        QueuedSong,
+        QueuedSong, SlidePage,
     },
     library, local_page,
     presentation::Session,
+    wire,
 };
+use serde::Deserialize;
 use std::{
     sync::{Mutex, MutexGuard, mpsc},
     time::Duration,
@@ -13,6 +15,7 @@ use std::{
 use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
     async_runtime,
+    ipc::{Invoke, InvokeBody},
 };
 
 const AUDIENCE: &str = "audience";
@@ -74,14 +77,18 @@ fn publish(app: &AppHandle) -> Result<OperatorSnapshot, String> {
             .as_ref()
             .map(|_| desktop.session.audience())
     };
-    if let Some(snapshot) = audience
-        && let Err(error) = app.emit_to(AUDIENCE, "audience-changed", &snapshot)
-    {
-        eprintln!("Could not update audience: {error}");
-        let _ = retire(app, OutputStatus::Unavailable);
+    if let Some(snapshot) = audience {
+        let result = wire::checked(snapshot).and_then(|frame| {
+            app.emit_to(AUDIENCE, "audience-changed", &frame)
+                .map_err(|error| error.to_string())
+        });
+        if let Err(error) = result {
+            eprintln!("Could not update audience: {error}");
+            let _ = retire(app, OutputStatus::Unavailable);
+        }
     }
     notify_operator(app)?;
-    Ok(desktop(app)?.session.operator())
+    wire::checked(desktop(app)?.session.operator())
 }
 
 fn notify_operator(app: &AppHandle) -> Result<(), String> {
@@ -92,11 +99,19 @@ fn notify_operator(app: &AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn operator_bootstrap(app: AppHandle) -> Result<OperatorBootstrap, String> {
-    let desktop = desktop(&app)?;
-    Ok(OperatorBootstrap {
-        deck: desktop.session.deck().to_vec(),
-        state: desktop.session.operator(),
-    })
+    wire::checked(desktop(&app)?.session.bootstrap())
+}
+
+#[tauri::command]
+pub fn slide_page(
+    app: AppHandle,
+    preview: bool,
+    revision: String,
+    offset: u32,
+) -> Result<Option<SlidePage>, String> {
+    desktop(&app)?
+        .session
+        .slide_page(preview, &revision, offset)
 }
 
 #[tauri::command]
@@ -105,9 +120,9 @@ pub fn preview_text(
     body: String,
     scripture: bool,
     split_on_blank_lines: bool,
-) -> Result<Vec<crate::contracts::Slide>, String> {
-    crate::presentation::draft(&title, &body, scripture, split_on_blank_lines, 1)
-        .map_err(str::to_owned)
+    offset: u32,
+) -> Result<SlidePage, String> {
+    crate::presentation::draft_page(&title, &body, scripture, split_on_blank_lines, offset)
 }
 
 #[tauri::command]
@@ -115,37 +130,53 @@ pub fn edit_queue(
     app: AppHandle,
     edit: crate::contracts::QueueEdit,
 ) -> Result<OperatorBootstrap, String> {
-    desktop(&app)?.session.edit(edit)?;
-    operator_bootstrap(app)
+    let mut desktop = desktop(&app)?;
+    desktop.session.edit(edit)?;
+    wire::checked(desktop.session.bootstrap())
 }
 
 #[tauri::command]
-pub async fn enqueue_song(app: AppHandle, id: String) -> Result<QueuedSong, String> {
-    let song = library::read_song(app.clone(), id).await?;
+pub async fn enqueue_song(
+    app: AppHandle,
+    id: String,
+    snapshot: Option<String>,
+) -> Result<QueuedSong, String> {
+    enum Source {
+        Preview(String, String),
+        Stored(library::StoredSong),
+    }
+    let source = match snapshot {
+        Some(token) => Source::Preview(id, token),
+        None => Source::Stored(
+            library::read_song(app.clone(), id)
+                .await
+                .map_err(|_| "Cannot read stored song")?,
+        ),
+    };
     on_main(&app, move |app| {
         let queued = {
             let mut desktop = desktop(app)?;
-            let first_slide_id = desktop.session.enqueue(&song.title, &song.verses)?;
+            let first_slide_id = match source {
+                Source::Stored(song) => desktop.session.enqueue(&song.title, &song.verses)?,
+                Source::Preview(id, token) => desktop.session.enqueue_preview(&id, &token)?,
+            };
             QueuedSong {
                 first_slide_id,
-                presentation: OperatorBootstrap {
-                    deck: desktop.session.deck().to_vec(),
-                    state: desktop.session.operator(),
-                },
+                presentation: desktop.session.bootstrap(),
             }
         };
         // Appending never changes the audience frame, so no audience delivery is required.
         if let Err(error) = notify_operator(app) {
             eprintln!("Could not notify the operator after queueing: {error}");
         }
-        Ok(queued)
+        wire::checked(queued)
     })
     .await
 }
 
 #[tauri::command]
 pub fn operator_snapshot(app: AppHandle) -> Result<OperatorSnapshot, String> {
-    Ok(desktop(&app)?.session.operator())
+    wire::checked(desktop(&app)?.session.operator())
 }
 
 #[tauri::command]
@@ -154,23 +185,153 @@ pub fn audience_snapshot(app: AppHandle, instance: String) -> Result<AudienceSna
     if desktop.instance.as_deref() != Some(&instance) {
         return Err("The audience window is no longer active".into());
     }
-    Ok(desktop.session.audience())
+    wire::checked(desktop.session.audience())
 }
 
-#[tauri::command]
-pub async fn presentation_action(
-    app: AppHandle,
+struct AcceptedAction {
+    generation: Option<u64>,
     action: PresentationAction,
-) -> Result<OperatorSnapshot, String> {
-    on_main(&app, move |app| {
-        let changed = desktop(app)?.session.apply(action)?;
-        if changed {
-            publish(app)
+}
+
+impl AcceptedAction {
+    fn new(session: &mut Session, action: PresentationAction) -> Self {
+        let generation = if matches!(action, PresentationAction::SetBlackout { .. }) {
+            None
         } else {
-            Ok(desktop(app)?.session.operator())
+            Some(session.begin_publication())
+        };
+        Self { generation, action }
+    }
+
+    fn complete(
+        self,
+        session: &mut Session,
+        library_play: Option<Result<(String, library::StoredSong), String>>,
+    ) -> Result<Option<bool>, String> {
+        session.complete_publication(self.generation, |session| {
+            if let Some(song) = library_play {
+                let (song_id, song) = song?;
+                Ok(session.play_library(
+                    self.generation
+                        .expect("library publication has a generation"),
+                    song_id,
+                    song,
+                    0,
+                )?)
+            } else {
+                Ok(session.apply_accepted(self.action)?)
+            }
+        })
+    }
+}
+
+// Tauri calls this handler synchronously after checking the command capability.
+// Register the intent here, before respond_async can reorder the work.
+pub(crate) fn dispatch_presentation_action(invoke: Invoke<tauri::Wry>) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Arguments {
+        action: PresentationAction,
+    }
+    let Invoke {
+        message, resolver, ..
+    } = invoke;
+    let InvokeBody::Json(payload) = message.payload() else {
+        resolver.reject("Invalid presentation action");
+        return true;
+    };
+    let Ok(Arguments { action }) = Arguments::deserialize(payload) else {
+        resolver.reject("Invalid presentation action");
+        return true;
+    };
+    let app = message.webview_ref().app_handle().clone();
+    let accepted = match desktop(&app) {
+        Ok(mut desktop) => AcceptedAction::new(&mut desktop.session, action),
+        Err(error) => {
+            resolver.reject(error);
+            return true;
+        }
+    };
+    resolver.respond_async(async move {
+        execute_presentation_action(app, accepted)
+            .await
+            .map_err(Into::into)
+    });
+    true
+}
+
+async fn execute_presentation_action(
+    app: AppHandle,
+    accepted: AcceptedAction,
+) -> Result<Option<OperatorSnapshot>, String> {
+    let library_play = if let PresentationAction::Library { song_id, index } = &accepted.action {
+        Some(
+            async {
+                if *index != 0 {
+                    return Err("Stale preview".into());
+                }
+                let id = library::song_id(song_id)?.to_string();
+                let song = library::read_song(app.clone(), id.clone())
+                    .await
+                    .map_err(|error| {
+                        if error == "arrangement-required" {
+                            error
+                        } else {
+                            "Cannot read stored song".into()
+                        }
+                    })?;
+                Ok::<_, String>((id, song))
+            }
+            .await,
+        )
+    } else {
+        None
+    };
+    on_main(&app, move |app| {
+        let changed = {
+            let mut desktop = desktop(app)?;
+            accepted.complete(&mut desktop.session, library_play)?
+        };
+        match changed {
+            Some(true) => publish(app).map(Some),
+            Some(false) => wire::checked(desktop(app)?.session.operator()).map(Some),
+            None => Ok(None),
         }
     })
     .await
+}
+
+#[cfg(test)]
+#[test]
+fn ipc_admission_order_survives_reversed_async_start_order() {
+    use std::sync::Arc;
+
+    let session = Arc::new(Mutex::new(Session::default()));
+    let (play, stop) = {
+        let mut session = session.lock().unwrap();
+        let play = AcceptedAction::new(&mut session, PresentationAction::Publish { slide_id: 2 });
+        let stop = AcceptedAction::new(&mut session, PresentationAction::Stop);
+        (play, stop)
+    };
+    async_runtime::block_on(async {
+        let (after_stop, mut before_play) = async_runtime::channel(1);
+        let play_session = Arc::clone(&session);
+        let play = async_runtime::spawn(async move {
+            before_play.recv().await.unwrap();
+            play.complete(&mut play_session.lock().unwrap(), None)
+        });
+        let stop_session = Arc::clone(&session);
+        let stop = async_runtime::spawn(async move {
+            let result = stop.complete(&mut stop_session.lock().unwrap(), None);
+            after_stop.send(()).await.unwrap();
+            result
+        });
+        assert_eq!(stop.await.unwrap(), Ok(Some(true)));
+        assert_eq!(play.await.unwrap(), Ok(None));
+    });
+    let snapshot = session.lock().unwrap().operator();
+    assert!(!snapshot.playing);
+    assert_eq!(snapshot.live_slide.id, 1);
+    assert_eq!(snapshot.frame_revision, "1");
 }
 
 fn watch_opening(app: &AppHandle, instance: String) -> Result<(), String> {

@@ -1,5 +1,231 @@
 # Desktop verification
 
+## VideoPsalm display and review Preview follow-up (2027-01-01)
+
+- The operator reviewed and manually tested the completed changes, including
+  inline formatting cleanup, Preview of held songs and explicit acceptance
+  of the available parts. Individual manual steps were not reported separately.
+- Synthetic Rust regressions cover removing known size and italic markers
+  while preserving other text, and show that a held song can be previewed
+  without being published or queued. Accepting the current Preview keeps the
+  selected part. Play publishes that part; Plus copies all available parts as
+  one queue entry. Stale or mismatched snapshots are rejected, the queue copy
+  survives Preview replacement, and the original review row stays blocked
+  from direct playback with byte-for-byte export.
+
+## VideoPsalm compatibility — group 4 (2027-01-01)
+
+### Offline comparison on the three local books
+
+The final opt-in Rust test used the ordinary staging and confirmation paths on
+three separate temporary SQLite profiles, then reopened each database for the
+playback and recovery checks. All three authorized books were available and
+read in place. The recycle and working books were excluded. Cargo was run
+offline. The user's profile was not opened, and the temporary databases were
+removed after the test. Only aggregate counts and one-based source part indices
+are recorded.
+
+| Book | Ready before → final | Review before → final | Invalid before → final | Unmapped fields before → final |
+|---|---:|---:|---:|---:|
+| Nowa Pieśń | 475 → 412 | 0 → 63 | 0 → 0 | 2,375 → 849 |
+| Śpiewnik Pielgrzyma | 235 → 217 | 0 → 18 | 1 → 1 | 1,598 → 421 |
+| Polish-English songbook | 285 → 188 | 0 → 97 | 0 → 0 | 1,372 → 579 |
+| Total | 995 → 817 | 0 → 178 | 1 → 1 | 5,345 → 1,849 |
+
+The baseline is the measurement before group 1. It ignored 859 `Sequence`
+fields. The final importer resolves 681 of them and holds the remaining 178:
+119 unknown or uncertain part markers, 23 missing or ambiguous references, and
+36 unsupported tokens (`V102`). The other 136 ready songs have no `Sequence`.
+The only invalid row has no nonblank parts. Staging and confirmation counts
+agreed, with no identity collisions or additional canonical rejections.
+Unmapped field occurrences fell by 3,496 (65.4%) from the baseline because of
+recognized sequence fields, supported refrain tags and supported musical
+metadata. These counts describe field occurrences, independently of song state.
+
+| Book | Complete positional matches | Unique-reference orders | Representative positional trace | Source parts used for refrains |
+|---|---:|---:|---|---|
+| Nowa Pieśń | 334 | 2 | `1 2 3 4 5 6` | `2 4 6` |
+| Śpiewnik Pielgrzyma | 213 | 0 | `1 2 3 4 5 6` | `2 4 6` |
+| Polish-English songbook | 129 | 3 | `1 2 3 4 5 6 7 8` | `2 4 6 8` |
+
+The three positional samples played each stored occurrence in its own position.
+All five unique-reference orders were checked: two selected parts `1 2 3 4`
+from five definitions, and three selected only part `1` from two or three
+definitions. For each trace, Live matched the source marker and the expected
+lyric body internally after reopening, with distinct occurrence coordinates.
+Synthetic VP1 remains the evidence for repeating one stored refrain. A
+representative held row per book was still blocked from playback and exported
+byte for byte after reopening. Reference playback in VideoPsalm was unavailable;
+these traces verify PsalmOpen against the evidenced marker rules.
+
+### Automated, native and hardware evidence
+
+- **Automated:** `pnpm verify` passed 118 Rust and 47 frontend tests, bindings,
+  Svelte, lint and formatting. The opt-in comparison above passed separately.
+  `openspec validate --all --strict` passed all nine items. Group 3's headless
+  Chromium check covered both locales and confirmation paths with mocked IPC.
+- **Native application:** `pnpm build` produced the Apple Silicon release
+  bundle on macOS 26.6.2 (25G83). Two smoke launches of that bundle used separate
+  temporary homes and a process sandbox denying outbound IP and access to the
+  operator database. The operator window appeared in both; in the run with
+  `--virtual-audience`, the virtual audience window also became visible. Both
+  profiles initialized an empty v2 library. Interactive import through native
+  WebView was not part of this smoke test.
+- **Physical hardware:** No projector or external display was exercised.
+  Windows, Linux and Intel macOS were not tested in this run.
+
+Unsupported marker combinations and bilingual grouping remain review-only
+when ambiguous. Style, timing, media, ZIP/VPC and transposition remain outside
+the importer. Reimport does not overwrite existing songs or repair orders
+imported before sequence support.
+
+## VideoPsalm compatibility — group 3 (2027-01-01)
+
+- The import preview and incoming-song inspection carry bounded review codes
+  and original source locations. The preview page index addresses staged rows;
+  source indices still include skipped rows. Review reasons remain readable
+  after a kept song is reopened. Inspecting staged songs does not create or
+  migrate the library.
+- Rust tests cover three preview pages, unsupported values in the source,
+  cancellation without writes and complete simulated Tauri callbacks for
+  preview and inspection, including 128 KiB of heavily escaped text.
+- The operator UI was exercised in headless Chromium against a mocked Tauri
+  bridge, with the synthetic JSON example from the README in Polish and
+  English. Checks covered the distinct counts, field examples, incoming and
+  stored review reasons, ready-only import, keeping review records and
+  cancellation. Held results offered no Play or queue action. Real persistence
+  for those outcomes is covered separately by the isolated Rust tests.
+- `pnpm verify` passed 118 Rust and 47 frontend tests, including the updated
+  IPC bindings. `pnpm build` produced the macOS bundle. Strict OpenSpec
+  validation passed all nine items. The three authorized books still yielded
+  817 ready songs, 178 held, one invalid and 1,849 unmapped field occurrences.
+- This was not a native WebView run or a physical projector test. Full-path
+  compatibility verification remains group 4.
+
+## VideoPsalm compatibility — group 2 (2027-01-01)
+
+- VP1–VP2: a reopened SQLite library and rebuilt FTS index retain unused
+  definitions, literal source IDs and distinct stored refrains. Preview, queue
+  and Live agree on the resolved slides; both refrain occurrences have their
+  own playback positions.
+- VP7: cancel writes nothing; ready-only import skips the held row. Explicitly
+  preserved rows remain searchable and blocked from playback after reopen, and
+  export reproduces the original legacy JSON bytes. A corrected copy has its
+  own identity. Reimport cannot replace the original, a corrected copy or a
+  source record imported before sequence support.
+- VP8–VP9: supported `Key` and `Capo` survive reopen without changing projected
+  text. The importer omits over-budget values, unsupported token spellings
+  and unrelated fields with bounded field warnings. Recognized refrain tags
+  used as sequence markers are excluded from the unmapped-field total.
+- The canonical metadata budget is checked before staging an explicit order,
+  even without `Key` or `Capo`. With 5,000 synthetic definitions, 502 refrain
+  references fit exactly. Orders with 503 or 512 references exceed the 64 KiB
+  metadata limit; 513 exceed the reference limit. All three are held for
+  review, with byte-for-byte export after reopening SQLite. The regression
+  also checks literal order fields and rejects rows whose definitions alone
+  exceed the metadata budget.
+- `pnpm verify` passed 117 Rust and 44 frontend tests, bindings, Svelte, lint
+  and formatting. `pnpm build` produced the macOS release bundle, and strict
+  OpenSpec validation passed all nine items.
+- In isolated in-memory imports of the same three authorized books, the ready,
+  review and invalid counts matched group 1. Unmapped-field occurrences went
+  from 1976 to 849 (Nowa Pieśń), 1367 to 421 (Śpiewnik Pielgrzyma), and 1143 to
+  579 (Polish-English). No source material or operator database was stored or
+  modified. No native GUI session, VideoPsalm reference playback or physical
+  projector was tested. Operator diagnostic changes remain group 3.
+
+## VideoPsalm compatibility — group 1 (2027-01-01)
+
+Scope: `improve-videopsalm-compatibility` tasks 1.1–1.4 only. Existing worktree
+changes were retained. No dependencies, DTOs, bindings, UI, canonical adapter,
+database schema or existing library records were changed by this group.
+
+### Read-only local evidence
+
+The three authorized local songbooks were read from the backup's `SongBooks`
+directory; the recycle folder and working songbook were excluded. All three
+needed the existing legacy JSON transport repair. No source text, songbook or
+database was copied into the repository. The opt-in Rust evidence test ran the
+parser and existing commit path against separate fresh in-memory databases.
+No application profile or operator library was opened.
+
+Counts below are source rows before library identity conflicts. The baseline
+was measured with the existing importer before adding sequence resolution.
+After-change commits exactly matched the parser counts, with zero duplicates
+and no additional canonical validation failures.
+
+| Book | Ready before → after | Review before → after | Invalid before → after | Ignored Sequence before | Unresolved Sequence after |
+|---|---:|---:|---:|---:|---:|
+| Nowa Pieśń | 475 → 412 | 0 → 63 | 0 → 0 | 399 | 63 |
+| Śpiewnik Pielgrzyma | 235 → 217 | 0 → 18 | 1 → 1 | 231 | 18 |
+| Polish-English songbook | 285 → 188 | 0 → 97 | 0 → 0 | 229 | 97 |
+
+Baseline unresolved diagnostics were zero because `Sequence` was ignored, not
+because those sequences were resolved. After-change unresolved counts include
+all held sequences, including unsupported tokens, not just the internal
+`orderUnresolved` reason code. The invalid row has no nonblank parts.
+
+Primary review reasons (one per held song, not mutually exclusive source traits):
+
+| Book | Unknown/uncertain part marker | Missing/ambiguous reference | Unsupported token (`V102`) |
+|---|---:|---:|---:|
+| Nowa Pieśń | 30 | 9 | 24 |
+| Śpiewnik Pielgrzyma | 6 | 8 | 4 |
+| Polish-English songbook | 83 | 6 | 8 |
+
+Supported explicit sequences resolved positionally in 334 / 213 / 129 songs
+and by unique references in 2 / 0 / 3 songs respectively. The other ready songs
+have no `Sequence`. No sequenced song had blank parts. Observed out-of-subset
+cases include repeated missing IDs, tagged IDs 2 and 3, missing tagged IDs,
+and an untagged ID 10. These do not justify inventing a grouping, translation
+or `V102` convention; they remain review-only. No evidence contradicted the
+design's conservative subset, but source playback was unavailable.
+
+Unmapped-field occurrences decreased from 2375 / 1598 / 1372 to
+1976 / 1367 / 1143 because `Sequence` is now consumed. These are field counts,
+not song counts. Accurate conditional `Tag` warnings and musical metadata
+mapping remain group 2.3; UI diagnostics remain group 3.
+
+### Automated verification and limits
+
+- `pnpm verify`: passed 110 Rust tests and 44 frontend tests, current generated
+  bindings, zero Svelte errors/warnings, Clippy and formatting. One local-data
+  test is opt-in and ignored by default; its explicit run passed for all three
+  books.
+- Eleven new synthetic regression tests cover VP1–VP6, strict and repaired
+  input, exact source IDs, both equal and different stored refrains, absent
+  initial IDs, unused definitions, ambiguous bilingual candidates, blank parts,
+  raw numeric/null spellings and competing orders.
+- Four review regressions cover unsupported `Sequence` spellings and
+  `Sequences` with and without a supported order, skipping only the song
+  affected by a positional song or verse array, and keeping source values out of the
+  aggregate report. An extra run captured the local evidence test's output
+  with synthetic private sentinels in strings and nested objects; none appeared.
+  The three real books retained the same 817 ready, 178 review and one invalid
+  row after these corrections.
+- Exact 512 × 256-byte expansion succeeds; 513 references and 512 × 257 bytes
+  require review. Instrumentation counts one retained definition, not hundreds
+  of lyric copies. Input, definition text, metadata, source-slide and staging
+  boundaries are checked, including the retained-original cost for held rows.
+- Controlled failures at definition, marker, sequence-token and resolved-index
+  reservations on the second row leave the library and FTS empty.
+- Sequence resolution checks slide and materialization costs before text
+  cloning. With one slide per part, 512 references, a bounded 640-byte title
+  and 128 KiB text, these ceilings are dominated by the stricter reference/text
+  limits; they are not independently reachable through this importer.
+- `pnpm build`: produced the macOS `PsalmOpen.app` release bundle.
+- `openspec validate --all --strict`: passed all nine current items.
+
+### Remaining evidence and scope
+
+No native GUI session, VideoPsalm reference playback, physical projector,
+Windows or Linux build was exercised for this change. Persistent reopen,
+FTS rebuild, Preview/queue/Live occurrence identity and operator recovery
+coverage specific to these new sequences remain groups 2–4. This run does not
+complete those groups. Existing source collisions still cannot overwrite or
+repair pre-change imports. Only synthetic fixtures and aggregate evidence are
+retained here.
+
 ## GitHub Actions
 
 The workflow runs on pushes and pull requests targeting `develop` or `main`.
@@ -20,6 +246,9 @@ also verifies generated IPC contracts, tests, lint, formatting and OpenSpec.
 Packages are available in the workflow run's **Artifacts** section for seven
 days. CI does not launch a graphical session, sign Windows installers, or
 notarize macOS apps.
+For release PRs and `main` builds, CI wraps the macOS ZIPs in artifact
+archives to preserve their bytes during extraction. The `release-files`
+artifact contains all four stable download names and `SHA256SUMS.txt`.
 
 ## Tauri cutover (2026-12-29)
 
@@ -33,6 +262,107 @@ notarize macOS apps.
   and system-only PATH with outbound IP traffic blocked. A second offline
   launch with `--virtual-audience` showed both windows, exercising the audience
   snapshot and readiness handshake. No physical projector was used.
+
+## Direct live playback and icon actions (2026-12-30)
+
+- Apple Silicon macOS 26.6.2: `pnpm verify` passed (32 frontend tests,
+  33 Rust tests, clean Svelte diagnostics, current bindings, Clippy and
+  formatting). `pnpm build` produced `PsalmOpen.app`. Both the change and
+  all six current OpenSpec items passed strict validation. Existing tool
+  pins, lockfiles, capabilities and projection assets were unchanged.
+- The uninstrumented release started the operator and virtual audience
+  windows in an isolated profile with outbound IP traffic blocked.
+- In a separate hands-on trial of the release with the virtual audience, the
+  operator reported that the tested behavior worked as expected. Individual
+  checklist steps were not reported separately.
+- An instrumented offline release rehearsal used 1170 × 732 and 800 × 572
+  logical-pixel WKWebView content areas, Polish and English, and Light, Dark
+  and System. It covered direct Play of duplicate-title songs, exact repeated
+  slides, staged publication, queue edits, frozen drafts, blackout, Stop and
+  reopening the virtual audience. Restart restored library data and theme and
+  reset the session. A lost append response reconciled without a duplicate;
+  a delayed preview response could not replace the newer selection.
+- Scripted pointer, hover and drag events and AppKit Enter and Space exercised
+  action isolation. Hit targets and action gaps met the planned minimums
+  across independent 65%, 100% and 180% zoom settings. The narrow-window run
+  verified tooltip dismissal on nested scrolling and anchor removal, and
+  listener and tooltip cleanup on teardown.
+- The test window could not render the active focus ring in the inactive
+  test session, and pointer input was scripted. Manual pointer and visual
+  focus verification remain open. The local run had only the built-in
+  display; routed external displays, a projector, a physical trackpad and
+  cable recovery were unverified. Windows, Linux and Intel macOS were not run.
+
+## Canonical song model — group 5 (2027-01-01)
+
+Apple Silicon macOS 26.6.2 (25G83), 16 GiB RAM. `pnpm verify` passed
+95 Rust and 44 frontend tests, including B1–B5, M1–M4 and P1–P6, and the
+bindings, Svelte, lint and format checks. The independent local Draft
+2020-12 check passed 30 structural cases and 10 raw capo cases.
+`openspec validate --all --strict` passed all eight items, and `pnpm build`
+produced the uninstrumented `PsalmOpen.app`.
+
+### Native operator and IPC evidence
+
+The measurement used a separate release build with the same presentation
+commands, wire checks and Svelte UI. The test hooks seeded a synthetic queue,
+scheduled a replacement as the first queue page was requested, and recorded
+the largest budgeted response. Each run used a fresh temporary profile and
+SQLite database, with outbound IP traffic blocked. The production package
+did not include these hooks.
+
+- In all three full runs, the native operator window imported a synthetic
+  `V1 C V2 C` song and found it through search. Scripted clicks selected the
+  first refrain, played the second refrain directly, and then published the
+  original selection via the Preview header. The virtual audience
+  acknowledged both frames, and the current marker matched the actual
+  repetition. Blackout, Stop under blackout and unmasking without resuming
+  were checked through the native presentation command.
+- The stress workload retained a **5,000-slide / 33,554,432-byte queue**
+  (including slide names and numbered titles) with backslash-heavy text.
+  Active Live, its replacement and the independent Preview each used a
+  5,000-slide synthetic song with a 160-scalar, 640-byte title and 24
+  backslashes per slide. The operator refreshed the queue and Preview while
+  replacing Live; the refreshed queue matched the count and payload size,
+  Preview kept its revision, and the replacement became current. The
+  refresh transferred 132 queue pages plus the Preview pages through the
+  actual `WKWebView` IPC. The overlap took 391–394 ms in these runs.
+- The largest response was **1,044,177 bytes** by the Rust wire estimator
+  that includes the additional callback escaping. It fit under the
+  1,044,480-byte payload budget, which reserves 4,096 bytes for the outer
+  envelope. This value is an estimate, not a byte capture of the native
+  fallback. The probe did not force Tauri's `postMessage` fallback.
+
+### Memory evidence
+
+`/usr/bin/time -l` supplied the native application process maximum RSS.
+`ps` sampled roughly every 30–40 ms during the overlap. WebKit RSS is the
+sum of the two new `WebContent` processes, the `Networking` process and the
+`GPU` process. Combined values are simultaneous sampled sums, not the sum
+of individual process maxima. Summed RSS can count shared pages more than
+once and sampling can miss transient peaks.
+
+| Workload | App peak RSS for the run | WebKit peak RSS sampled in workload | Combined peak RSS sampled in workload |
+|---|---:|---:|---:|
+| Three-slide baseline, operator and virtual audience idle | 101.6 MiB | 158.1 MiB | 259.7 MiB |
+| Full queue, Preview refresh and concurrent Live replacement, three runs | 167.3–168.6 MiB | 383.0–408.0 MiB | 549.7–575.6 MiB |
+
+These are process measurements for a synthetic, near-limit session on one
+machine; the logical queue and IPC budgets do not bound WebKit or total
+process RSS. The full runs kept the already-rendered operator deck in
+memory while fetching its replacement pages.
+
+### Compatibility and hardware
+
+Only bundled and synthetic data were used; no community exports were added
+to Git. The actual community VideoPsalm container/version, stable identity
+conventions and encoding of multiple arrangements still need validation
+with real exports. Additional formats and source replacement remain out of
+scope; conflicts can be inspected but cannot overwrite an existing song.
+There is no new runtime evidence for Intel macOS, Windows or Linux, for
+native save dialogs or for forced IPC fallback. The virtual audience is
+software evidence. No physical projector, external display routing, or
+physical input device was tested for this change.
 
 ## Adaptive projection text
 

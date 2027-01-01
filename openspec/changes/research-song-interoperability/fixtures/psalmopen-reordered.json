@@ -1,0 +1,35 @@
+{
+  "Text": "Próba",
+  "Guid": "book-01",
+  "Songs": [
+    {
+      "ID": 3,
+      "Guid": "song-01",
+      "Text": "Próba kolejności",
+      "Verses": [
+        {
+          "Text": "Żółć\nWiersz drugi",
+          "ID": "v1"
+        },
+        {
+          "ID": "c",
+          "Text": "Refren"
+        },
+        {
+          "ID": "v2",
+          "Text": "Druga"
+        },
+        {
+          "ID": "v3",
+          "Text": "Poza kolejnością"
+        }
+      ],
+      "VerseOrder": [
+        "c",
+        "v1",
+        "v2",
+        "c"
+      ]
+    }
+  ]
+}

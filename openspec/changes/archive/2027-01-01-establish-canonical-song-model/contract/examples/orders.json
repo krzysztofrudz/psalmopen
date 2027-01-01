@@ -1,0 +1,72 @@
+{
+  "modelVersion": "draft-1",
+  "title": "Próba kolejności",
+  "origin": {
+    "format": "videopsalm",
+    "bookId": "book-01",
+    "bookTitle": "Próba",
+    "songId": "song-01",
+    "number": "3"
+  },
+  "sections": [
+    {
+      "id": "v1",
+      "kind": "lyrics",
+      "slides": [
+        "Żółć\nWiersz drugi"
+      ],
+      "role": "verse",
+      "sourceId": "v1"
+    },
+    {
+      "id": "c",
+      "kind": "lyrics",
+      "slides": [
+        "Refren"
+      ],
+      "role": "chorus",
+      "sourceId": "c"
+    },
+    {
+      "id": "v2",
+      "kind": "lyrics",
+      "slides": [
+        "Druga"
+      ],
+      "role": "verse",
+      "sourceId": "v2"
+    },
+    {
+      "id": "v3",
+      "kind": "lyrics",
+      "slides": [
+        "Poza kolejnością"
+      ],
+      "role": "verse",
+      "sourceId": "v3"
+    }
+  ],
+  "arrangements": [
+    {
+      "id": "long",
+      "name": "Pełna",
+      "order": [
+        "v1",
+        "c",
+        "v2",
+        "c"
+      ]
+    },
+    {
+      "id": "short",
+      "name": "Krótka",
+      "order": [
+        "c",
+        "v1",
+        "v2",
+        "c"
+      ]
+    }
+  ],
+  "defaultArrangement": "long"
+}

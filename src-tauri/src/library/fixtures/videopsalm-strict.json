@@ -1,0 +1,43 @@
+{
+  "Text": "Synthetic book",
+  "Songs": [
+    {
+      "Text": "Repeated reference",
+      "ID": 18446744073709551616,
+      "Sequence": "V1 C V2 C",
+      "Verses": [
+        {"Text": "First synthetic part"},
+        {"ID": 2, "Text": "Second synthetic part"},
+        {"Tag": 1, "ID": 0, "Text": "Synthetic refrain"},
+        {"ID": 3, "Text": "Unused synthetic part"}
+      ]
+    },
+    {
+      "Text": "Expanded source",
+      "Sequence": "V1 C V2 C",
+      "Verses": [
+        {"Text": "Synthetic opening"},
+        {"Tag": 1, "ID": 0, "Text": "Synthetic refrain A"},
+        {"ID": 2, "Text": "Synthetic middle"},
+        {"Tag": 1, "ID": 0, "Text": "Synthetic refrain B"}
+      ]
+    },
+    {
+      "Text": "Opaque identifiers",
+      "VerseOrder": ["001", 1e2, 18446744073709551616],
+      "VerseSequence": "001;1e2,18446744073709551616",
+      "Verses": [
+        {"ID": "001", "Text": "Synthetic A"},
+        {"ID": 1e2, "Text": "Synthetic B"},
+        {"ID": 18446744073709551616, "Text": "Synthetic C"}
+      ]
+    },
+    {
+      "Text": "No explicit order",
+      "Verses": [
+        {"Text": "Same synthetic text"},
+        {"Tag": 1, "ID": 0, "Text": "Same synthetic text"}
+      ]
+    }
+  ]
+}

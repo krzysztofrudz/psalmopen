@@ -1,0 +1,8 @@
+﻿{
+Text:"Próba",Guid:"book-01",Songs:[{ID:3,Guid:"song-01",
+Text:"Próba kolejności",Verses:[{
+Text:"Żółć
+Wiersz drugi"},{ID:2,
+Text:"Refren"},{ID:3,
+Text:"Druga"},{ID:4,
+Text:"Poza kolejnością"}]}]}

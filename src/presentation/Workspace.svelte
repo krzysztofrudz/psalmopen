@@ -2,6 +2,7 @@
   import { onMount, tick, type Snippet } from "svelte";
   import type { Messages } from "./locale";
   import { neighbor, reveal } from "./panels";
+  import { tooltipPosition } from "./tooltip";
   const keys = ["library","queue","preview","live"] as const;
   type Key = typeof keys[number];
   let {text, children}: {text: Messages; children: Snippet<[Key, (key: Key) => Promise<void>]>} = $props();
@@ -19,18 +20,83 @@
   }
   let layout = $state(load());
   const hidden = $derived(layout.panels.filter(p=>p.hidden));
-  let tip = $state<{label:string; x:number; y:number; above:boolean}>();
-  function hint(event:Event) {
-    const node = event.target instanceof HTMLElement
-      ? event.target.closest<HTMLElement>("[data-panel] header button, [data-panel] header strong, [data-panel] .resize") : null;
-    const label = node?.getAttribute("aria-label") ?? node?.dataset.hint;
-    if (!node || !label) { tip=undefined; return; }
-    const rect=node.getBoundingClientRect();
-    const above=rect.top>80;
-    tip={label, x:Math.max(150,Math.min(innerWidth-150,rect.left+rect.width/2)),
-      y:above ? rect.top-6 : rect.bottom+6, above};
+  const hintSelector = "[data-action-hint], [data-panel] header button, [data-panel] header strong, [data-panel] .resize";
+  let tip = $state<{label:string; x:number; y:number}>();
+  let tooltip = $state<HTMLDivElement>();
+  let anchor: HTMLElement | null = null;
+  let hovered: HTMLElement | null = null;
+  let focused: HTMLElement | null = null;
+  let hintRequest = 0;
+  let focusFrame = 0;
+  function hintAnchor(target: EventTarget | null) {
+    return target instanceof Element ? target.closest<HTMLElement>(hintSelector) : null;
   }
-  function dismiss() { tip=undefined; }
+  function insideTip(target: EventTarget | null) {
+    return target instanceof Node && tooltip?.contains(target);
+  }
+  async function showHint(node: HTMLElement | null) {
+    const request = ++hintRequest;
+    anchor = node;
+    const label = node?.getAttribute("aria-label") ?? node?.dataset.hint;
+    if (!node?.isConnected || node.closest("[hidden]") || !label) {
+      tip = undefined;
+      anchor = null;
+      return;
+    }
+    if (tip?.label !== label) tip = {label, x:tip?.x ?? -9999, y:tip?.y ?? 0};
+    await tick();
+    if (request !== hintRequest || !tooltip || !tip) return;
+    const {width, height} = tooltip.getBoundingClientRect();
+    const {x, y} = tooltipPosition(node.getBoundingClientRect(), width, height, innerWidth, innerHeight);
+    tip.x = x;
+    tip.y = y;
+  }
+  function dismiss() {
+    cancelAnimationFrame(focusFrame);
+    focusFrame = 0;
+    hovered = focused = anchor = null;
+    hintRequest++;
+    tip = undefined;
+  }
+  function hover(event: PointerEvent) {
+    if (insideTip(event.target)) return;
+    const node = hintAnchor(event.target);
+    if (node !== hovered && node) {
+      hovered = node;
+      void showHint(node);
+    }
+  }
+  function leave(event: PointerEvent) {
+    if (insideTip(event.relatedTarget) || (hovered && hintAnchor(event.relatedTarget) === hovered)) return;
+    if (hovered) {
+      hovered = null;
+      void showHint(focused);
+    }
+  }
+  function focusHint(event: FocusEvent) {
+    focused = hintAnchor(event.target);
+    cancelAnimationFrame(focusFrame);
+    // Let the browser scroll a newly focused control into view before placing its hint.
+    focusFrame = requestAnimationFrame(() => {
+      focusFrame = 0;
+      void showHint(focused ?? hovered);
+    });
+  }
+  function blurHint() {
+    cancelAnimationFrame(focusFrame);
+    focusFrame = 0;
+    focused = null;
+    void showHint(hovered);
+  }
+  function hintClick(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest("[data-icon=grip]")) {
+      const node = hintAnchor(event.target);
+      if (node?.matches(":focus")) focused = node;
+      void showHint(node);
+    } else if (!insideTip(event.target)) {
+      dismiss();
+    }
+  }
   async function show(key?:Key) {
     const first = key ?? layout.panels[0].key;
     const restoring = hidden.some(panel=>!key || panel.key===key);
@@ -117,6 +183,19 @@
     document.addEventListener("gesturechange",change,{passive:false});
     document.addEventListener("gestureend",end);
     document.addEventListener("wheel",wheel,{passive:false});
+    const outsideScroll = (event: Event) => {
+      if (!insideTip(event.target) && !(focusFrame && focused)) dismiss();
+    };
+    document.addEventListener("scroll", outsideScroll, true);
+    // The anchor can be relabeled or removed by a different panel while hovered.
+    const observer = new MutationObserver(() => {
+      if (!anchor) return;
+      if (!anchor.isConnected || anchor.closest("[hidden]")) dismiss();
+      else if ((anchor.getAttribute("aria-label") ?? anchor.dataset.hint) !== tip?.label) void showHint(anchor);
+    });
+    observer.observe(workspace.closest("main") ?? workspace, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label", "data-hint", "hidden"],
+    });
     window.addEventListener("pagehide",save);
     return ()=>{
       clearTimeout(wheelTimer); clearTimeout(clear); cancelAnimationFrame(frame);
@@ -124,14 +203,18 @@
       document.removeEventListener("gesturechange",change);
       document.removeEventListener("gestureend",end);
       document.removeEventListener("wheel",wheel);
+      document.removeEventListener("scroll", outsideScroll, true);
+      observer.disconnect();
+      dismiss();
       window.removeEventListener("pagehide",save);
     };
   });
 </script>
-<svelte:window onpointerover={hint} onpointerout={dismiss} onfocusin={hint} onfocusout={dismiss}
-  onpointerdown={dismiss} onkeydown={dismiss} onresize={dismiss}/>
+<svelte:window onpointerover={hover} onpointerout={leave} onfocusin={focusHint} onfocusout={blurHint}
+  onclickcapture={hintClick} ondragstartcapture={dismiss} onkeydown={event=>{if(event.key==="Escape")dismiss();}}
+  onresize={dismiss}/>
 {#if tip}
-  <div role="tooltip" class={{above:tip.above}} style:left={`${tip.x}px`} style:top={`${tip.y}px`}>{tip.label}</div>
+  <div bind:this={tooltip} role="tooltip" style:left={`${tip.x}px`} style:top={`${tip.y}px`}>{tip.label}</div>
 {/if}
 <div class="zoom">
   <label>{text.workspace} <input type="range" min="65" max="180" value={layout.scale*100} oninput={e=>zoom(undefined,+e.currentTarget.value/100)} /> {Math.round(layout.scale*100)}%</label>
@@ -145,7 +228,7 @@
     {#if hidden.length>1}<button class="all" onclick={()=>show()}>{text.showAll}</button>{/if}
   {/if}
 </div>
-<div bind:this={workspace} onscroll={dismiss} class={["workspace",{glow:highlighted==="workspace"}]}>
+<div bind:this={workspace} class={["workspace",{glow:highlighted==="workspace"}]}>
   {#each layout.panels as panel,i (panel.key)}
     <section role="group" tabindex="-1" aria-label={text[panel.key]} data-panel={panel.key} hidden={panel.hidden}
       class={{glow:highlighted===panel.key}}
@@ -188,6 +271,5 @@
   .controls .hide:enabled:hover { background:var(--danger-hover); }
   section { padding-bottom:max(32px,1.5em); }
   section .resize { position:absolute; bottom:0; right:0; width:32px; height:32px; font-size:18px; padding:0; background:transparent; color:var(--accent); cursor:ew-resize; border:none; touch-action:none; }
-  [role=tooltip] { position:fixed; z-index:100; pointer-events:none; transform:translateX(-50%); width:max-content; max-width:260px; background:var(--tooltip); color:var(--tooltip-text); padding:6px 10px; border-radius:6px; font-size:14px; box-shadow:0 2px 10px var(--tooltip-shadow); }
-  [role=tooltip].above { transform:translate(-50%,-100%); }
+  [role=tooltip] { position:fixed; z-index:100; box-sizing:border-box; width:max-content; max-width:min(320px,100vw - 16px); max-height:calc(100vh - 16px); overflow:auto; overflow-wrap:anywhere; background:var(--tooltip); color:var(--tooltip-text); padding:6px 10px; border-radius:6px; font-size:14px; box-shadow:0 2px 10px var(--tooltip-shadow); }
 </style>

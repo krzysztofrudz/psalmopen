@@ -3,11 +3,13 @@
   "description": "Local operator controls, song library and diagnostics",
   "windows": ["main"],
   "permissions": [
-    "allow-get-app-info", "allow-operator-bootstrap", "allow-operator-snapshot",
+    "allow-get-app-info", "allow-operator-bootstrap", "allow-operator-snapshot", "allow-slide-page",
     "allow-edit-queue", "allow-screens", "allow-route",
-    "allow-preview-text", "allow-song-text",
+    "allow-preview-text", "allow-song-text", "allow-prepare-song",
     "allow-presentation-action", "allow-set-virtual-output", "allow-focus-audience",
     "allow-enqueue-song", "allow-import-songbook", "allow-search-songs", "allow-save-song",
+    "allow-pending-songbook", "allow-import-details", "allow-inspect-import-song", "allow-finish-songbook", "allow-retry-library", "allow-rebuild-library-index",
+    "allow-inspect-song", "allow-copy-review-song", "allow-export-song", "allow-backup-library",
     "core:event:allow-listen", "core:event:allow-unlisten"
   ]
 }

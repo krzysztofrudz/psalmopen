@@ -1,22 +1,27 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import DiagnosticsPanel from "../DiagnosticsPanel.svelte";
-  import { enqueueSong, editQueue, focusAudience, loadOperator, onOperatorChanged, readOperator, sendPresentationAction, setVirtualOutput } from "../services/desktop";
-  import type { OperatorBootstrap } from "../types/generated/OperatorBootstrap";
+  import { enqueueSong, editQueue, focusAudience, loadOperator, onOperatorChanged, readOperator, selectPreview,
+    sendPresentationAction, setVirtualOutput, type LoadedOperator, type LoadedPreview } from "../services/desktop";
   import type { OperatorSnapshot } from "../types/generated/OperatorSnapshot";
   import type { PresentationAction } from "../types/generated/PresentationAction";
   import type { QueueEdit } from "../types/generated/QueueEdit";
   import type { Slide } from "../types/generated/Slide";
   import type { Screen } from "../types/generated/Screen";
-  import { messages, type AppLanguage } from "./locale";
+  import type { PreviewTarget } from "../types/generated/PreviewTarget";
+  import { messages, partLabel, type AppLanguage, type Messages } from "./locale";
   import { isNewer } from "./revisions";
+  import { currentLibraryPart } from "./playbackIdentity";
   import ScreenMap from "./ScreenMap.svelte";
   import Workspace from "./Workspace.svelte";
   import MeetingQueue from "./MeetingQueue.svelte";
   import SongLibrary from "./SongLibrary.svelte";
   import ProjectionMonitor from "./ProjectionMonitor.svelte";
   import PresentationControls from "./PresentationControls.svelte";
+  import SlideList from "./SlideList.svelte";
+  import IconButton from "./IconButton.svelte";
+  import { delivery } from "./delivery";
 
   let language = $state<AppLanguage>(localStorage.getItem("language")==="en"?"en":"pl");
   const themeKey = "psalmopen.theme";
@@ -31,84 +36,249 @@
   let deck = $state<Slide[]>([]);
   let snapshot = $state<OperatorSnapshot>();
   let targets = $state<Screen[]>([]);
-  let selected = $state<number>();
+  let screensUnknown = $state(true);
+  let staged = $state<LoadedPreview>();
+  let remaining = $state(0);
+  let previewLoading = $state(false);
+  let previewProblem = $state<keyof Messages>();
+  let previewRequest = 0;
+  let deckRevision: {revision: string} | undefined;
   let pending = $state(false);
-  let problem = $state(false);
+  let publication = 0;
+  let publicationPending = $state(false);
+  let maskPending = $state(false);
+  let stopPending = $state(false);
+  let recovering = $state(false);
+  let recoveryNeeded = $state(false);
+  let ready = $state(false);
+  let problem = $state<keyof Messages>();
   let queued = $state<Slide>();
   let disposed = false;
-  const preview = $derived(deck.find(s=>s.id===selected));
+  let unsubscribe: (()=>Promise<void>) | undefined;
+  let previewHeading = $state<HTMLHeadingElement>();
+  const previewTarget = $derived(staged?.target);
+  const selected = $derived(previewTarget?.kind === "queue" ? previewTarget.slideId : undefined);
+  const stored = $derived(previewTarget?.kind === "library" || previewTarget?.kind === "review" ? previewTarget : undefined);
+  const preview = $derived(stored ? staged?.slides[stored.index] : deck.find(slide=>slide.id===selected));
   const live = $derived(snapshot?.playing ? snapshot.liveSlide : undefined);
-  const available = $derived(!!snapshot && !pending);
-  const canPublishPreview = $derived(available && !!preview && !preview.omitted);
+  const origin = $derived(snapshot?.playing ? snapshot.liveOrigin : undefined);
+  const liveQueueId = $derived(origin?.kind === "queue" ? origin.slideId : undefined);
+  const liveSong = $derived(origin?.kind === "library" ? origin : undefined);
+  const available = $derived(ready && !pending && !stopPending && !maskPending && !recovering && !recoveryNeeded);
+  const pendingReason = $derived(available ? undefined : ready ? text.pending : text.connecting);
+  const canStop = $derived(!stopPending && (available && !!live || publicationPending || maskPending && !!live));
+  const canMask = $derived(!maskPending && (available || publicationPending));
+  const previewReason = $derived(previewLoading ? text.previewLoading
+    : stored?.kind === "review" ? text.confirmOrder
+    : !preview ? text.noPreview : preview.omitted ? text.previewSkipped : pendingReason);
   const output = $derived(snapshot?.output ?? "stopped");
   const virtual = $derived(output==="active" || output==="opening");
-  const physical = $derived(targets.filter(s=>s.role==="live"));
+  const deliveryState = $derived(delivery(snapshot, targets, screensUnknown, text.virtual));
+  const currentLabel = $derived(deliveryState.state === "onAir" ? text.onAir : text.current);
+  const queueTitle = (slide: Slide) => {
+    const entries = [...new Set(deck.map(item=>item.entry))];
+    const part = deck.filter(item=>item.entry===slide.entry).findIndex(item=>item.id===slide.id);
+    return partLabel(text, `${text.entry} ${entries.indexOf(slide.entry)+1} · ${slide.name}`, part);
+  };
+  const previewTitle = $derived(preview ? stored ? partLabel(text, preview.name, stored.index) : queueTitle(preview) : "—");
+  const liveTitle = $derived.by(()=>{
+    if (!live || !origin) return text.idle;
+    switch (origin.kind) {
+      case "queue": return deck.some(slide=>slide.id===origin.slideId) ? queueTitle(live) : live.title;
+      case "library": return partLabel(text, `${text.library} · ${live.name}`, origin.index);
+      case "draft": return partLabel(text, `${text.draft} · ${live.name}`, origin.index);
+      case "removed": return `${text.removed} · ${live.title}`;
+    }
+  });
   const status = $derived([
-    ...physical.map(s=>`${s.name} · ${s.confirmed?text.delivered:text.waiting}`),
-    ...(virtual?[`${text.virtual} · ${snapshot?.confirmed?text.delivered:text.waiting}`]:[]),
-  ].join(" / ") || text.off);
+    ...(live ? [liveTitle] : []),
+    text[deliveryState.state],
+    ...(snapshot?.blackout && !live ? [text.blackedOut] : []),
+    ...deliveryState.targets.map(target=>`${target.name}: ${
+      target.receipt === "delivered" && !live ? text.idle
+        : target.receipt === "delivered" && snapshot?.blackout ? text.blackedOut : text[target.receipt]}`),
+  ].join(" · "));
   $effect(()=>{document.documentElement.lang=language; localStorage.setItem("language", language);});
   function apply(next:OperatorSnapshot) {
     if(!disposed && isNewer(next,snapshot)) snapshot=next;
   }
-  function update(data:OperatorBootstrap) {
+  function applyPreview(next:LoadedPreview) {
+    if (!disposed && isNewer(next,staged)) staged=next;
+  }
+  function update(data:LoadedOperator) {
     if(disposed)return;
-    deck=data.deck;
+    const queue = { revision: data.queueRevision };
+    if (isNewer(queue, deckRevision)) {
+      deck=data.deck;
+      deckRevision=queue;
+      remaining=data.remainingCapacity;
+      if (queued && !deck.some(s=>s.id===queued?.id)) queued=undefined;
+    }
     apply(data.state);
-    if (!deck.some(s=>s.id===selected)) selected=deck[0]?.id;
-    if (queued && !deck.some(s=>s.id===queued?.id)) queued=undefined;
+    applyPreview(data.preview);
+  }
+  function knownError(error: unknown): keyof Messages | undefined {
+    switch (error) {
+      case "invalid-song-title": return "titleLimit";
+      case "Stale preview": return "stalePreview";
+      case "arrangement-required": return "arrangementRequired";
+      case "Cannot read stored song": return "songReadError";
+      case "Invalid stored song": return "invalidStoredSong";
+      case "Unknown slide": case "Unknown entry": case "Unknown library slide": case "Unknown part":
+      case "Part omitted": case "Different entries": return "badTarget";
+      case "Invalid text": case "Too many slides": return "previewError";
+      case "Queue full": case "Slide limit reached": return "queueCapacity";
+      default: return undefined;
+    }
+  }
+  async function recover() {
+    if (recovering || disposed) return;
+    recovering = true;
+    try {
+      if (!unsubscribe) {
+        const release = await onOperatorChanged(()=>{
+          void readOperator().then(apply).catch(()=>{if(!disposed)problem="connectionError";});
+        });
+        if (disposed) { await release(); return; }
+        unsubscribe = release;
+      }
+      update(await loadOperator());
+      recoveryNeeded = false;
+      ready = true;
+    } catch {
+      if (!disposed) {
+        recoveryNeeded = true;
+        problem = "connectionError";
+      }
+    } finally { recovering = false; }
+  }
+  async function failure(error: unknown) {
+    if (disposed) return;
+    const known = knownError(error);
+    problem = known ?? "actionError";
+    if (!known) {
+      recoveryNeeded = true;
+      await recover();
+    }
   }
   async function run(task:()=>Promise<void>) {
-    if(pending||disposed)return;
+    if(!available || disposed) return false;
     pending=true;
-    problem=false;
-    try { await task(); }
-    catch(error) {
-      console.warn("Desktop action failed",error);
-      problem=true;
-    } finally {pending=false;}
+    problem=undefined;
+    try { await task(); return !disposed; }
+    catch(error) { await failure(error); return false; }
+    finally {pending=false;}
   }
   onMount(()=>{
-    let unsubscribe:(()=>Promise<void>)|undefined;
-    void run(async()=>{
-      const release=await onOperatorChanged(()=>{
-        void readOperator().then(apply).catch(()=>{if(!disposed)problem=true;});
-      });
-      if(disposed)return release();
-      unsubscribe=release;
-      update(await loadOperator());
-    });
+    void recover();
     return ()=>{disposed=true; void unsubscribe?.();};
   });
+  async function emergency(value: Extract<PresentationAction, {kind:"stop"|"setBlackout"}>) {
+    const stop = value.kind === "stop";
+    if (disposed || (stop ? !canStop : !canMask)) return;
+    if (stop) {
+      stopPending = true;
+      publication++;
+      publicationPending = false;
+    }
+    else maskPending = true;
+    problem = undefined;
+    try { const result = await sendPresentationAction(value); if (result) apply(result); }
+    catch (error) { await failure(error); }
+    finally {
+      if (stop) stopPending = false;
+      else maskPending = false;
+    }
+  }
+  async function publish(value: PresentationAction) {
+    if (!available || disposed) return;
+    const request = ++publication;
+    publicationPending = true;
+    problem = undefined;
+    try {
+      const state = await sendPresentationAction(value);
+      if (state) apply(state);
+    } catch (error) {
+      if (request === publication) await failure(error);
+    } finally {
+      if (request === publication) publicationPending = false;
+    }
+  }
   function action(value:PresentationAction) {
-    if(available) void run(async()=>apply(await sendPresentationAction(value)));
+    if (value.kind === "stop" || value.kind === "setBlackout") void emergency(value);
+    else void publish(value);
   }
   function play(slideId:number) {action({kind:"publish",slideId});}
-  function edit(value:QueueEdit) {
+  function publishPreview() {
+    if (previewReason || !staged?.target) return;
+    action({kind:"publishPreview", revision:staged.revision});
+  }
+  function queueSong(id: string, snapshot?: string) {
     void run(async()=>{
+      const result = await enqueueSong(id, snapshot);
+      update(result.presentation);
+      if (!disposed) queued = deck.find(s=>s.id===result.firstSlideId);
+    });
+  }
+  function acceptParts() {
+    if (stored?.kind !== "review" || !staged || previewLoading || !available) return;
+    void openPreview({kind:"acceptParts", revision:staged.revision});
+  }
+  async function openPreview(target:PreviewTarget, reveal?:()=>Promise<void>) {
+    if (!ready || disposed) return;
+    const request = ++previewRequest;
+    const active = document.activeElement;
+    previewLoading = true;
+    previewProblem = undefined;
+    try {
+      const state = await selectPreview(target, () => request === previewRequest && !disposed);
+      if (state && request === previewRequest) applyPreview(state);
+      if (!state || request !== previewRequest || state.revision !== staged?.revision || disposed) return;
+      await reveal?.();
+      await tick();
+      if (!disposed && request === previewRequest && active && !active.isConnected && document.activeElement === document.body) {
+        previewHeading?.focus();
+      }
+    } catch (error) {
+      if (!disposed && request === previewRequest) {
+        previewProblem = knownError(error) ?? "actionError";
+        if (!knownError(error)) await recover();
+      }
+    } finally {
+      if (request === previewRequest && !disposed) previewLoading = false;
+    }
+  }
+  function edit(value:QueueEdit) {
+    return run(async()=>{
       const result=await editQueue(value);
-      if(value.kind==="text"||value.kind==="rehearsal") queued=result.deck[deck.length];
+      if (!disposed && (value.kind==="text"||value.kind==="rehearsal")) queued=result.deck[deck.length];
       update(result);
     });
   }
   function handleShortcut(event:KeyboardEvent) {
-    if(!available||event.defaultPrevented||event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    if(event.defaultPrevented||event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
     const target=event.target;
-    if(target instanceof HTMLElement && (target.isContentEditable||target.closest("input,textarea,select,[data-panel=library]")))return;
-    if(event.key==="Enter" && canPublishPreview && preview) {
-      if(target instanceof HTMLElement && target.closest("button,a,summary"))return;
-      play(preview.id);
-    } else if(event.key==="ArrowLeft")action({kind:"previous"});
-    else if(event.key==="ArrowRight")action({kind:"next"});
-    else if(event.key.toLowerCase()==="b")action({kind:"setBlackout",enabled:!snapshot?.blackout});
+    if(target instanceof Element && (target.closest("input,textarea,select,[data-panel=library]")
+      || target instanceof HTMLElement && target.isContentEditable)) return;
+    if(event.key==="Enter" && !previewReason && !(target instanceof Element && target.closest("button,a,summary"))) publishPreview();
+    else if(event.key==="ArrowLeft" && available && snapshot?.canPrevious)action({kind:"previous"});
+    else if(event.key==="ArrowRight" && available && snapshot?.canNext)action({kind:"next"});
+    else if(event.key.toLowerCase()==="b" && canMask)action({kind:"setBlackout",enabled:!snapshot?.blackout});
     else return;
     event.preventDefault();
   }
 </script>
-{#snippet publishPreview()}
-  <button class="primary" disabled={!canPublishPreview} onclick={()=>preview&&play(preview.id)}>▶ {text.play}</button>
+{#snippet previewButton()}
+  {#if stored?.kind === "review"}
+    <button class="accept-parts" disabled={previewLoading || !available} onclick={acceptParts}>{text.useParts}</button>
+  {:else}
+    <IconButton icon="play" label={text.publish} target={previewTitle} reason={previewReason} activate={publishPreview}/>
+  {/if}
 {/snippet}
-<svelte:window onkeydown={handleShortcut}/>
+<svelte:window onkeydown={handleShortcut} onkeydowncapture={event=>{
+  if(event.repeat && (event.key==="Enter" || event.key===" ") &&
+    event.target instanceof Element && event.target.closest("button")) event.preventDefault();
+}}/>
 <main data-theme={palette}>
   <header>
     <div class="bar">
@@ -128,34 +298,78 @@
       <select aria-label={text.language} bind:value={language}><option value="pl">Polski</option><option value="en">English</option></select>
       <DiagnosticsPanel messages={text}/>
     </div>
-    <ScreenMap {text} {selected} bind:targets/>
-    {#if problem}<div role="alert">{text.actionError} <button onclick={()=>location.reload()}>{text.retry}</button></div>{/if}
+    <ScreenMap {text} frame={snapshot?.frameRevision} previewFrame={staged?.revision} blackedOut={snapshot?.blackout ?? false}
+      playing={!!live} bind:targets bind:unknown={screensUnknown}/>
+    {#if problem || previewProblem}
+      <div role="alert">
+        {text[problem ?? previewProblem ?? "actionError"]}
+        {#if recoveryNeeded}<button disabled={recovering} onclick={()=>{problem=undefined;void recover();}}>{text.retry}</button>{/if}
+      </div>
+    {/if}
   </header>
   <Workspace {text}>
     {#snippet children(key, showPanel)}
+      {const inspect = (target: PreviewTarget)=>void openPreview(target, ()=>showPanel("preview"))}
+      {const inspectQueue = (id: number)=>inspect({kind:"queue", slideId:id})}
       {#if key==="library"}
         {#if queued}
-          <p role="status">{text.queued}: {queued.name}
-            <button onclick={()=>{selected=queued?.id;void showPanel("preview");}}>{text.showPreview}</button>
-          </p>
+          {const added = $derived(queued)}
+          <div class="action-row">
+            <p role="status">{text.queued}: {added.name} · {text.queuedOnly}</p>
+            <IconButton icon="eye" label={text.previewQueued} target={added.name} activate={()=>inspectQueue(added.id)}/>
+          </div>
         {/if}
-        <SongLibrary {text} {available} {edit} {action} queue={song=>run(async()=>{
-          const result=await enqueueSong(song.id);
-          update(result.presentation);
-          queued=deck.find(s=>s.id===result.firstSlideId);
-        })}/>
+        <SongLibrary {text} {available} {remaining} {edit} {action} preview={inspect}
+          selectedSong={stored?.songId} {liveSong}
+          {currentLabel} queue={queueSong} binding={previewLoading ? null : staged?.library}/>
       {:else if key==="queue"}
-        <MeetingQueue {deck} {text} {selected} live={live?.id} {available} {edit}
-          select={id=>selected=id} openPreview={id=>{selected=id;void showPanel("preview");}}/>
+        <MeetingQueue {deck} {text} {selected} live={liveQueueId} {currentLabel} {available} {remaining}
+          {edit} {play} openPreview={inspectQueue}/>
       {:else if key==="preview"}
         <div class="bar">
-          <p>{text.previewOnly} · {preview?.title??"—"}{preview?.omitted ? ` · ${text.previewSkipped}` : ""}</p>
-          {@render publishPreview()}
+          <h2 tabindex="-1" bind:this={previewHeading}>{text.previewOnly} · {previewTitle}</h2>
+          {#if staged?.library && preview}
+            {const binding = $derived(staged.library)}
+            <IconButton icon="plus" label={text.add} target={preview.name}
+              reason={previewLoading ? text.previewLoading : pendingReason ?? (remaining < staged.slideCount ? text.queueCapacity : undefined)}
+              activate={()=>queueSong(binding.identity.songId, binding.snapshot)}/>
+          {/if}
+          {@render previewButton()}
         </div>
+        {#if previewLoading || !preview || preview.omitted}
+          <p role="status">{previewLoading ? text.previewLoading : preview?.omitted ? text.previewSkipped : text.noPreview}</p>
+        {/if}
+        {#if stored?.kind === "review" && staged}
+          {const review = $derived(staged)}
+          <div class="review-prompt">
+            <p role="status">
+              {#if review.missingMarker === 0}{text.missingRefrain}
+              {:else if review.missingMarker != null}{text.missingVerse} {review.missingMarker}.
+              {:else}{text.confirmOrder}{/if}
+              {text.availableParts}: {review.slides.length}.
+            </p>
+            <small>{text.usePartsHint}</small>
+          </div>
+        {/if}
         <ProjectionMonitor screens={targets} panel="preview" {virtual} screenLabel={text.screens}
           virtualLabel={text.virtual} slide={preview}/>
+        {#if stored?.kind === "review" && staged}
+          {const review = $derived(staged)}
+          <SlideList slides={review.slides} {text} selected={stored.index} liveLabel={currentLabel}
+            select={index=>inspect({kind:"reviewPart",revision:review.revision,index})}/>
+        {:else if stored && staged?.library}
+          {const song = $derived(stored)}
+          {const binding = $derived(staged.library)}
+          {#key binding.snapshot}
+          <SlideList slides={staged.slides} {text} selected={song.index}
+            live={currentLibraryPart(binding.identity, liveSong)} liveLabel={currentLabel}
+            playReason={pendingReason}
+            select={index=>inspect({kind:"libraryPart",snapshot:binding.snapshot,index})}
+            play={index=>action({kind:"libraryPart",snapshot:binding.snapshot,index})}/>
+          {/key}
+        {/if}
       {:else}
-        <p>{live?.title??text.idle} · {snapshot?.blackout?text.blackedOut:status}</p>
+        <p>{status}</p>
         <ProjectionMonitor screens={targets} panel="live" {virtual} screenLabel={text.screens}
           virtualLabel={text.virtual} slide={live} blackout={snapshot?.blackout}/>
       {/if}
@@ -163,12 +377,12 @@
   </Workspace>
   <footer>
     <div class="bar">
-      {@render publishPreview()}
-      <button disabled={!available||!live} onclick={()=>action({kind:"stop"})}>■ Stop</button>
-      <PresentationControls {text} {available} {action} blackout={snapshot?.blackout??false}
+      {@render previewButton()}
+      <button disabled={!canStop} onclick={()=>action({kind:"stop"})}>■ {text.stop}</button>
+      <PresentationControls {text} hint={stored?.kind === "review" ? text.usePartsHint : text.shortcuts} {available} {canMask} {action} blackout={snapshot?.blackout??false}
         canPrevious={snapshot?.canPrevious??false} canNext={snapshot?.canNext??false}/>
     </div>
-    <p role="status">{snapshot?.blackout?`${text.blackedOut} · `:""}{live?.title??text.idle} · {status}</p>
+    <p role="status">{status}</p>
   </footer>
 </main>
 <style>
@@ -177,7 +391,7 @@
   header,footer{padding:.55rem .85rem;display:grid;gap:.45rem;background:var(--toolbar)}
   label{white-space:nowrap}
   header{max-height:34vh;overflow:auto}
-  .bar{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.86rem}
+  .bar{display:flex;align-items:center;gap:max(4px,.4rem);flex-wrap:wrap;font-size:.86rem}
   .bar strong{font-size:1.15rem;margin-right:auto}
   main :global(button),main :global(select){font:inherit;color:inherit;background:var(--control);border:1px solid var(--control-border);border-radius:.4rem;padding:.3em .55em}
   main :global(button[aria-pressed=true]){background:var(--selected);color:var(--accent);border-color:var(--accent)}
@@ -186,7 +400,11 @@
   main :global(button:enabled){cursor:pointer}
   main :global(button:disabled){opacity:.5}
   main :global(:focus-visible){outline:2px solid var(--accent)}
-  main .primary{background:var(--accent);color:var(--on-accent);font-weight:650}
+  h2{flex:1 1 7em;min-width:0;margin:0;font:inherit;overflow-wrap:anywhere}
   p{margin:.25em 0;color:var(--muted);overflow-wrap:anywhere}
+  .review-prompt{margin:.35rem 0;padding:.3rem .6rem;border-left:3px solid var(--accent);background:var(--toolbar)}
+  .review-prompt p{margin:0;color:var(--text);font-size:.9rem}
+  .review-prompt small{color:var(--muted)}
+  main button.accept-parts{font-weight:600;background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
   [role=alert]{color:var(--error)}
 </style>

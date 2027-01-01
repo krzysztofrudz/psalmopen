@@ -13,9 +13,14 @@ and their verification notes are preserved on `legacy/electron`.
   physical projector checks remain open on macOS and Windows.
 - [Offline song library](changes/establish-offline-song-library/tasks.md):
   implementation tasks complete; awaiting spec consolidation and archive.
+- [Direct live playback and icon actions](changes/direct-live-playback-and-icon-actions/tasks.md):
+  direct publication, shared preview and accessible row actions for the Tauri operator.
 
 ## Consolidated specifications
 
+- [Canonical song model](specs/canonical-song-model/spec.md), established by
+  the [archived song model change](changes/archive/2027-01-01-establish-canonical-song-model/tasks.md)
+  and extended by the [archived VideoPsalm compatibility change](changes/archive/2027-01-01-improve-videopsalm-compatibility/tasks.md).
 - [Desktop runtime](specs/desktop-runtime/spec.md), established by the
   [archived foundation change](changes/archive/2026-12-25-establish-tauri-desktop-foundation/tasks.md).
 
