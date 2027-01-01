@@ -85,6 +85,64 @@ jobs:
         with:
           name: psalmopen-${{ matrix.target }}
           path: ${{ matrix.artifacts }}
-          archive: ${{ runner.os != 'macOS' }}
+          archive: ${{ runner.os != 'macOS' || github.ref == 'refs/heads/main' || github.base_ref == 'main' }}
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    needs: desktop
+    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: packages
+          pattern: psalmopen-*
+      - name: Check packages and generate checksums
+        run: bash scripts/release.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: stable-release
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-files
+          path: release
+      - name: Verify the draft before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version package.json)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if git ls-remote --exit-code origin "refs/tags/$tag"; then
+            echo "::error::Tag $tag already exists"
+            exit 1
+          else
+            test "$?" = 2
+          fi
+          gh release create "$tag" release/* --draft --target "$GITHUB_SHA" \
+            --title "PsalmOpen $tag" --notes-file "docs/releases/$tag.md"
+          gh release download "$tag" --dir downloaded
+          diff -qr release downloaded
+          (cd downloaded && sha256sum --check SHA256SUMS.txt)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --draft=false --latest

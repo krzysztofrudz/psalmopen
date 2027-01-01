@@ -46,6 +46,19 @@ request. `main` is reserved for stable releases. The archived Electron
 application and experiment notes are on `legacy/electron` at
 `v0.1.0-prototype`.
 
+### Publishing a stable release
+
+Update the version in `package.json`, `src-tauri/Cargo.toml` and the Cargo
+lockfile on `develop`, then add `docs/releases/vX.Y.Z.md`.
+[Open a release PR](https://github.com/krzysztofrudz/psalmopen/compare/main...develop?quick_pull=1)
+and use **Create a merge commit** after the desktop builds and package
+checks pass. Every push to `main` attempts publication. GitHub Actions
+rebuilds that commit, checks the four packages, downloads and verifies
+the draft assets, then publishes the version tag and latest release using
+the workflow token. Existing tags block publication. If verification fails
+after draft creation, inspect and remove the unpublished draft before
+rerunning the failed job. Merge `main` back into `develop` after release.
+
 Use Node 26.14.0 LTS (`.node-version`), pnpm 10.33.0 (`packageManager`) and
 rustup with Cargo on PATH. From the repository root, rustup selects Rust
 1.101.0, rustfmt and Clippy via `rust-toolchain.toml`. If rustup was installed

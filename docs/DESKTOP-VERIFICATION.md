@@ -246,6 +246,9 @@ also verifies generated IPC contracts, tests, lint, formatting and OpenSpec.
 Packages are available in the workflow run's **Artifacts** section for seven
 days. CI does not launch a graphical session, sign Windows installers, or
 notarize macOS apps.
+For release PRs and `main` builds, CI wraps the macOS ZIPs in artifact
+archives to preserve their bytes during extraction. The `release-files`
+artifact contains all four stable download names and `SHA256SUMS.txt`.
 
 ## Tauri cutover (2026-12-29)
 
