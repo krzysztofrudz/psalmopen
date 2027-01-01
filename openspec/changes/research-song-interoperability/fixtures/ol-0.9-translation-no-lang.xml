@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<song xmlns="http://openlyrics.info/namespace/2009/song" version="0.9" createdIn="PsalmOpen research" modifiedIn="PsalmOpen research" modifiedDate="2026-12-31T12:00:00Z">
+  <properties>
+    <titles><title>Próba kolejności</title></titles>
+    <authors><author type="translation">T</author></authors>
+    <verseOrder>v1 c v2 c</verseOrder>
+  </properties>
+  <lyrics>
+    <verse name="v1"><lines>Żółć<br/>Wiersz drugi</lines></verse>
+    <verse name="c"><lines>Refren</lines></verse>
+    <verse name="v2"><lines>Druga</lines></verse>
+    <verse name="v3"><lines>Poza kolejnością</lines></verse>
+  </lyrics>
+</song>
