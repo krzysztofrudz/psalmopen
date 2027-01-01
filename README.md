@@ -15,12 +15,23 @@ Choose a package from the [latest stable release](https://github.com/krzysztofru
 | macOS · Apple Silicon | [App ZIP](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-macos-arm64.zip) | macOS 14 or later |
 | macOS · Intel | [App ZIP](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-macos-x86_64.zip) | macOS 14 or later |
 | Windows · x64 | [Setup EXE](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-windows-x64-setup.exe) | WebView2 Runtime |
-| Linux · x64 | [Debian package](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-linux-amd64.deb) | GTK 3 and WebKitGTK 4.1 |
+| Linux · x64 | [Debian package](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/PsalmOpen-linux-amd64.deb) | Debian-compatible system with GTK 3 and WebKitGTK 4.1 |
 
 Compare your download's SHA-256 hash with [SHA256SUMS.txt](https://github.com/krzysztofrudz/psalmopen/releases/latest/download/SHA256SUMS.txt).
+On macOS, extract the ZIP and move `PsalmOpen.app` to Applications. On
+Windows, run the setup EXE. On Linux, install the downloaded `.deb` with
+your package manager (for example, `sudo apt install ./PsalmOpen-linux-amd64.deb`
+from the download directory).
+
 The macOS apps are ad hoc signed and have no Apple notarization. The Windows
 installer has no publisher signature. Your operating system may ask you to
 confirm the source. Install the system runtime before going offline.
+
+When upgrading from 0.1.0, quit PsalmOpen and back up its application data
+directory before opening the new version. The local library upgrades to a
+new database schema on first access. Keep the pre-upgrade backup if you
+need to return to 0.1.0. Existing imports retain their stored playback order;
+reimporting the same records does not repair it.
 
 To try PsalmOpen on one screen, open the app and click **Start** to open the
 Virtual Audience Display. Use the Play icon on a queue entry or slide to
