@@ -10,7 +10,7 @@
     text: Messages;
     liveLabel: string;
     select: (index: number) => void;
-    play: (index: number) => void;
+    play?: (index: number) => void;
     playReason?: string;
   } = $props();
 </script>
@@ -28,7 +28,9 @@
           </button>
           <div class="row-actions">
             <IconButton icon="eye" label={text.showPreview} target={name} activate={()=>select(index)}/>
-            <IconButton icon="play" label={text.playSlide} target={name} reason={playReason} activate={()=>play(index)}/>
+            {#if play}
+              <IconButton icon="play" label={text.playSlide} target={name} reason={playReason} activate={()=>play?.(index)}/>
+            {/if}
           </div>
         </div>
         {#if index === live}<small class="row-current">{liveLabel}</small>{/if}

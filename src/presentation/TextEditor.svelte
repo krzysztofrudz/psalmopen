@@ -8,8 +8,9 @@
   import SlideCanvas from "./SlideCanvas.svelte";
   import IconButton from "./IconButton.svelte";
   import { partLabel } from "./locale";
+  import { draftTitleTooLong } from "./draftTitle";
 
-  let { text, initial, dirty = $bindable(), available, remaining, edit, action, refresh }: {
+  let { text, initial, dirty = $bindable(), available, remaining, edit, action, refresh, saveAllowed = true }: {
     text: Messages;
     initial: { title: string; body: string };
     dirty: boolean;
@@ -18,6 +19,7 @@
     edit: (edit: QueueEdit) => Promise<boolean>;
     action: (action: PresentationAction) => void;
     refresh: () => Promise<void>;
+    saveAllowed?: boolean;
   } = $props();
 
   let title = $state(untrack(() => initial.title));
@@ -29,11 +31,13 @@
   let index = $state(0);
   let saving = $state(false);
   let saved = $state("");
-  let error = $state<"duplicateSong" | "saveSongError" | "previewError">();
+  let error = $state<"duplicateSong" | "saveSongError" | "previewError" | "titleLimit">();
   let editor: HTMLTextAreaElement;
   let disposed = false;
   const draft = $derived({title, body, scripture, splitOnBlankLines});
-  const reason = $derived(!available || saving ? text.pending : !slides[index] ? text.draftNotReady : undefined);
+  const invalidTitle = $derived(draftTitleTooLong(title));
+  const reason = $derived(invalidTitle ? text.titleLimit
+    : !available || saving ? text.pending : !slides[index] ? text.draftNotReady : undefined);
   const draftName = $derived(`${text.draft} · ${slides[index]?.name || title.trim() || text.untitled}`);
 
   onMount(() => {
@@ -47,23 +51,23 @@
     slides = [];
     error = undefined;
     saved = "";
-    if (!value.body.trim()) return;
+    if (invalidTitle || !value.body.trim()) return;
     const timer = setTimeout(async () => {
       try {
-        const next = await previewText(value);
-        if (active) {
+        const next = await previewText(value, () => active);
+        if (next && active) {
           slides = next;
           index = Math.min(index, next.length - 1);
         }
-      } catch {
-        if (active) error = "previewError";
+      } catch (reason) {
+        if (active) error = reason === "invalid-song-title" ? "titleLimit" : "previewError";
       }
     }, value.body === initial.body ? 0 : 80);
     return () => { active = false; clearTimeout(timer); };
   });
 
   async function save() {
-    if (saving || !body.trim()) return;
+    if (!saveAllowed || saving || invalidTitle || !body.trim()) return;
     saving = true;
     error = undefined;
     try {
@@ -73,7 +77,8 @@
       saved = song.title;
       await refresh();
     } catch (reason) {
-      if (!disposed) error = reason === "duplicate-song" ? "duplicateSong" : "saveSongError";
+      if (!disposed) error = reason === "invalid-song-title" ? "titleLimit"
+        : reason === "duplicate-song" ? "duplicateSong" : "saveSongError";
     } finally {
       if (!disposed) saving = false;
     }
@@ -82,7 +87,7 @@
 
 <div class="editor">
   <div class="row">
-    <input type="text" maxlength="160" disabled={saving} bind:value={title}
+    <input type="text" disabled={saving} bind:value={title} aria-invalid={invalidTitle}
       placeholder={`${scripture ? text.reference : text.songTitle} (${text.optional})`}
       aria-label={scripture ? text.reference : text.songTitle} oninput={()=>dirty=true}/>
     <label><input type="checkbox" disabled={saving} bind:checked={scripture} onchange={()=>dirty=true}/> {text.scripture}</label>
@@ -97,7 +102,7 @@
     oninput={()=>dirty=true} aria-label={text.lyrics} placeholder={text.lyrics}></textarea>
   {#if full}<div class="full">{body}</div>{/if}
   <div class="row row-actions">
-    <button disabled={saving || !body.trim()} onclick={save}>{text.save}</button>
+    <button disabled={!saveAllowed || saving || invalidTitle || !body.trim()} onclick={save}>{text.save}</button>
     <IconButton icon="plus" label={text.add} target={draftName}
       reason={reason ?? (remaining < slides.length ? text.queueCapacity : undefined)}
       activate={()=>void edit({kind:"text", ...draft})}/>
@@ -105,7 +110,8 @@
       activate={()=>action({kind:"draft", ...draft, index})}/>
   </div>
   {#if saved}<small role="status">{text.savedSong}: {saved}</small>{/if}
-  {#if error}<small role="alert">{text[error]}</small>{/if}
+  {#if invalidTitle}<small role="alert">{text.titleLimit}</small>
+  {:else if error}<small role="alert">{text[error]}</small>{/if}
   {#if slides.length}
     <div class="row">
       <button disabled={!index} aria-label={text.earlier} onclick={()=>index--}>←</button>

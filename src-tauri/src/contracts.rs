@@ -98,15 +98,54 @@ pub enum Routing {
 pub enum PreviewTarget {
     Queue { slide_id: u32 },
     Library { song_id: String, index: u32 },
+    LibraryPart { snapshot: String, index: u32 },
+    Review { song_id: String, index: u32 },
+    ReviewPart { revision: String, index: u32 },
+    AcceptParts { revision: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PlaybackIdentity {
+    pub song_id: String,
+    pub revision: String,
+    pub arrangement: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Occurrence {
+    pub order_position: u32,
+    pub slide_index: u32,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PreviewBinding {
+    pub snapshot: String,
+    pub identity: PlaybackIdentity,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct PreviewState {
+    pub missing_marker: Option<u8>,
     pub revision: String,
     pub target: Option<PreviewTarget>,
+    pub slide_count: u32,
+    pub library: Option<PreviewBinding>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SlidePage {
     pub slides: Vec<Slide>,
+    pub next_offset: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -117,9 +156,18 @@ pub struct PreviewState {
 )]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub enum LiveOrigin {
-    Queue { entry: u32, slide_id: u32 },
-    Library { song_id: String, index: u32 },
-    Draft { index: u32 },
+    Queue {
+        entry: u32,
+        slide_id: u32,
+    },
+    Library {
+        identity: PlaybackIdentity,
+        index: u32,
+        occurrence: Occurrence,
+    },
+    Draft {
+        index: u32,
+    },
     Removed,
 }
 
@@ -143,6 +191,14 @@ pub enum PresentationAction {
         #[serde(rename = "songId")]
         song_id: String,
         index: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    LibraryPart {
+        snapshot: String,
+        index: u32,
+    },
+    PublishPreview {
+        revision: String,
     },
     Previous,
     Next,
@@ -183,7 +239,8 @@ pub struct OperatorSnapshot {
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct OperatorBootstrap {
-    pub deck: Vec<Slide>,
+    #[serde(rename = "queueRevision")]
+    pub queue_revision: String,
     pub state: OperatorSnapshot,
     pub preview: PreviewState,
     #[serde(rename = "remainingCapacity")]
@@ -214,6 +271,42 @@ pub struct SongMatch {
     pub book: String,
     pub number: String,
     pub author: String,
+    #[serde(rename = "titleExcerpt")]
+    pub title_excerpt: bool,
+    pub review: Option<SongReview>,
+    pub playback: Option<PlaybackIdentity>,
+    pub preparation: Option<SongPreparation>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SongPreparation {
+    pub revision: String,
+    pub choices: Vec<ArrangementChoice>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ArrangementChoice {
+    pub id: String,
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SongReview {
+    pub state: String,
+    pub reason: String,
+    pub field: String,
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct LibraryRecovery {
+    pub path: String,
+    pub detail: String,
+    pub readable: bool,
 }
 
 #[derive(Serialize)]
@@ -222,6 +315,7 @@ pub struct SongMatch {
 pub struct SongSearchPage {
     pub songs: Vec<SongMatch>,
     pub has_more: bool,
+    pub recovery: Option<LibraryRecovery>,
 }
 
 #[derive(Default, Serialize)]
@@ -231,7 +325,56 @@ pub struct ImportSummary {
     pub imported: u32,
     pub duplicates: u32,
     pub invalid: u32,
-    pub order_fallbacks: u32,
+    pub unmapped: u32,
+    pub order_rejected: u32,
+    pub order_issue: Option<String>,
+    pub retained_for_review: u32,
+    pub skipped_review: u32,
+    pub identity_conflicts: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ImportPreview {
+    pub token: String,
+    pub ready: u32,
+    pub review: u32,
+    pub invalid: u32,
+    pub unmapped: u32,
+    pub details: Vec<String>,
+    pub items: Vec<ImportItem>,
+    pub previous_offset: Option<u32>,
+    pub next_offset: Option<u32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ImportItem {
+    pub index: u32,
+    pub source_index: u32,
+    pub title: String,
+    pub review: Option<SongReview>,
+    pub identity_conflict: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct IncomingSong {
+    pub parts: Vec<String>,
+    pub review: Option<SongReview>,
+    pub existing_id: Option<String>,
+    pub existing_review: bool,
+    pub identity_conflict: bool,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SongInspection {
+    pub parts: Vec<String>,
+    pub review: SongReview,
 }
 
 #[derive(Serialize)]
@@ -280,9 +423,13 @@ mod tests {
             OperatorBootstrap::export_all(&config).unwrap();
             AudienceSnapshot::export_all(&config).unwrap();
             ProjectionFrame::export_all(&config).unwrap();
+            SlidePage::export_all(&config).unwrap();
             PresentationAction::export_all(&config).unwrap();
             SongSearchPage::export_all(&config).unwrap();
             ImportSummary::export_all(&config).unwrap();
+            ImportPreview::export_all(&config).unwrap();
+            IncomingSong::export_all(&config).unwrap();
+            SongInspection::export_all(&config).unwrap();
             QueuedSong::export_all(&config).unwrap();
             QueueEdit::export_all(&config).unwrap();
             Screen::export_all(&config).unwrap();

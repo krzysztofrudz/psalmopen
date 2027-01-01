@@ -18,6 +18,9 @@ and their verification notes are preserved on `legacy/electron`.
 
 ## Consolidated specifications
 
+- [Canonical song model](specs/canonical-song-model/spec.md), established by
+  the [archived song model change](changes/archive/2027-01-01-establish-canonical-song-model/tasks.md)
+  and extended by the [archived VideoPsalm compatibility change](changes/archive/2027-01-01-improve-videopsalm-compatibility/tasks.md).
 - [Desktop runtime](specs/desktop-runtime/spec.md), established by the
   [archived foundation change](changes/archive/2026-12-25-establish-tauri-desktop-foundation/tasks.md).
 

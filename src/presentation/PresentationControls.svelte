@@ -2,8 +2,9 @@
   import type { Messages } from "./locale";
   import type { PresentationAction } from "../types/generated/PresentationAction";
 
-  let { text, available, canMask, canPrevious, canNext, blackout, action }: {
+  let { text, hint, available, canMask, canPrevious, canNext, blackout, action }: {
     text: Messages;
+    hint?: string;
     available: boolean;
     canMask: boolean;
     canPrevious: boolean;
@@ -20,7 +21,7 @@
     {blackout ? text.restore : text.blackout}
   </button>
 </div>
-<small>{text.shortcuts}</small>
+<small>{hint ?? text.shortcuts}</small>
 
 <style>
   .controls { display: flex; flex-wrap: wrap; gap: .45rem; }

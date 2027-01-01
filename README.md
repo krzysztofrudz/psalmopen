@@ -223,13 +223,60 @@ Search by title, song number or lyrics; Polish diacritics are optional.
 Use Plus to append the stored parts without changing the preview or live
 output. To queue the continuous text, use Pencil and then Plus in the editor.
 Eye next to the append notice previews the added entry. Repeated parts are
-preserved when the export identifies their order; an unrecognized sequence
-is reported and uses the stored part order.
+preserved when the export identifies their order. A song with an unresolved
+explicit order is held for review. Import only the ready songs or also
+retain the held originals. Click a retained song to preview its available
+parts in file order. **Use available parts** above the slide or in the
+footer confirms just this preview, keeping the selected part.
+Press Plus above the slide or beside the library
+song to queue all confirmed parts as one entry. Press Play separately to go
+live. The queue copy stays available after replacing the preview, which
+discards the confirmation. The original remains blocked from direct Play
+and queueing. **Details** offers original export and a separate personal
+copy with an explicitly chosen order.
+
+Inspection, Preview, Live, queue and editor reads hide VideoPsalm size tags
+(`<s846>`, `</s>`) and italic tags (`<i>`, `</i>`). This also applies to
+presentation and editor reads of migrated legacy songs. Stored originals and
+personal text are unchanged.
+
+For ready songs, the importer preserves a nonblank `Key` of up to 32 Unicode
+characters and a plain JSON integer `Capo` from −1 through 24 when the values
+fit the metadata budgets. These values do not change playback or appear on the
+audience display. Unsupported forms such as `Capo: -2`, `1.0`, `1e0` or `"1"`
+are omitted with an unmapped-field warning. Styles, timings and tags outside
+the supported sequence convention are not imported as presentation settings.
+
+For example, save this synthetic book as a `.json` file:
+
+```json
+{
+  "Text": "Import example",
+  "Songs": [
+    {"Text":"Ready with music","Sequence":"C C","Key":"Cm","Capo":1,
+     "Verses":[{"ID":0,"Tag":1,"Text":"Synthetic refrain"}]},
+    {"Text":"Ready with warnings","Key":"G","Capo":-2,"Style":"example",
+     "Verses":[{"Text":"Synthetic line","Duration":2}]},
+    {"Text":"Needs review","Sequence":"V1 C","Verses":[{"Text":"Synthetic opening"}]},
+    {"Text":"Skipped","Verses":[{"Text":" "}]}
+  ]
+}
+```
+
+The preview shows **2 ready songs, 1 requiring review, 1 invalid song skipped
+and 3 unmapped source field occurrences** (`Capo`, `Style` and `Duration`).
+Field locations use zero-based source array indices: `Songs[2].Sequence` is
+the third song's order, which requests a missing refrain. The warnings on the
+second song do not block playback. On an empty library, **Import playable
+songs** adds two songs and leaves the held song out; **Import and keep review
+records** also retains its original for inspection and recovery. **Cancel**
+adds nothing.
 
 The SQLite library lives in PsalmOpen's application data directory and
-survives restart. Importing the same songbook records again will not
-overwrite them. The current slide queue remains in memory and resets when
-you quit. No external songbooks are bundled or downloaded.
+survives restart. Reimporting the same source records cannot overwrite them
+or repair the order of songs imported before sequence support. The slide
+queue remains in memory and resets when you quit. No external songbooks are
+bundled or downloaded.
 
 ## IPC contracts
 

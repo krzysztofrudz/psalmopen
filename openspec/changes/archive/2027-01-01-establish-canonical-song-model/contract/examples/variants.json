@@ -1,0 +1,79 @@
+{
+  "modelVersion": "draft-1",
+  "title": "Wybór wersji",
+  "origin": {
+    "format": "openlyrics"
+  },
+  "credits": [
+    {
+      "role": "translation",
+      "language": "pl",
+      "name": "T"
+    },
+    {
+      "role": "arrangement",
+      "name": "A"
+    }
+  ],
+  "sections": [
+    {
+      "id": "inst-i",
+      "sourceId": "i",
+      "kind": "instrument",
+      "role": "intro"
+    },
+    {
+      "id": "intro",
+      "kind": "lyrics",
+      "slides": [
+        "Wstęp"
+      ],
+      "sourceId": "i",
+      "role": "intro"
+    },
+    {
+      "id": "pl",
+      "kind": "lyrics",
+      "slides": [
+        "Jeden"
+      ],
+      "sourceId": "v1",
+      "language": "pl"
+    },
+    {
+      "id": "en",
+      "kind": "lyrics",
+      "slides": [
+        "One"
+      ],
+      "sourceId": "v1",
+      "language": "en"
+    },
+    {
+      "id": "pl-t",
+      "kind": "lyrics",
+      "slides": [
+        "Test"
+      ],
+      "sourceId": "v1",
+      "language": "pl",
+      "translit": "pl-Latn"
+    }
+  ],
+  "arrangements": [
+    {
+      "id": "pl",
+      "order": [
+        "inst-i",
+        "intro",
+        "pl"
+      ]
+    },
+    {
+      "id": "en",
+      "order": [
+        "en"
+      ]
+    }
+  ]
+}

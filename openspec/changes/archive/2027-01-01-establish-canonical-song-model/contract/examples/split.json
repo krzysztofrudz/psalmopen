@@ -1,0 +1,34 @@
+{
+  "modelVersion": "draft-1",
+  "title": "Dwie plansze",
+  "origin": {
+    "format": "personal"
+  },
+  "sections": [
+    {
+      "id": "a",
+      "kind": "lyrics",
+      "slides": [
+        "Początek",
+        "Dalszy ciąg"
+      ]
+    },
+    {
+      "id": "b",
+      "kind": "lyrics",
+      "slides": [
+        "Koniec"
+      ]
+    }
+  ],
+  "arrangements": [
+    {
+      "id": "full",
+      "order": [
+        "a",
+        "b",
+        "a"
+      ]
+    }
+  ]
+}

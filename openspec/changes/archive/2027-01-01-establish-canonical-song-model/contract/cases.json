@@ -1,0 +1,251 @@
+[
+  {
+    "name": "legacy",
+    "example": "legacy",
+    "expect": "valid",
+    "set": {}
+  },
+  {
+    "name": "orders",
+    "example": "orders",
+    "expect": "valid",
+    "set": {}
+  },
+  {
+    "name": "personal",
+    "example": "personal",
+    "expect": "valid",
+    "set": {}
+  },
+  {
+    "name": "split",
+    "example": "split",
+    "expect": "valid",
+    "set": {}
+  },
+  {
+    "name": "variants",
+    "example": "variants",
+    "expect": "valid",
+    "set": {}
+  },
+  {
+    "name": "unsupported version",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "modelVersion": "draft-2"
+    }
+  },
+  {
+    "name": "new field",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "unrecognized": 1
+    }
+  },
+  {
+    "name": "title too long",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  {
+    "name": "nested unknown",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "origin.extra": 4
+    }
+  },
+  {
+    "name": "empty slides",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "sections.0.slides": []
+    }
+  },
+  {
+    "name": "invalid id",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "sections.0.id": "two words"
+    }
+  },
+  {
+    "name": "unknown credit role",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "credits": [
+        {
+          "name": "T",
+          "role": "unknown"
+        }
+      ]
+    }
+  },
+  {
+    "name": "no language",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "sections.0.translit": "pl-Latn"
+    }
+  },
+  {
+    "name": "empty order",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "arrangements.0.order": []
+    }
+  },
+  {
+    "name": "no projection text",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "sections.0": {
+        "id": "v1",
+        "kind": "lyrics"
+      }
+    }
+  },
+  {
+    "name": "unsafe instrument",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "sections.0.kind": "instrument"
+    }
+  },
+  {
+    "name": "wrong origin",
+    "example": "orders",
+    "expect": "schema",
+    "set": {
+      "origin.format": "other"
+    }
+  },
+  {
+    "name": "invalid default",
+    "example": "orders",
+    "expect": "default",
+    "set": {
+      "defaultArrangement": "absent"
+    }
+  },
+  {
+    "name": "bad target",
+    "example": "orders",
+    "expect": "reference",
+    "set": {
+      "arrangements.1.order.0": "ghost"
+    }
+  },
+  {
+    "name": "duplicate section",
+    "example": "orders",
+    "expect": "section-id",
+    "set": {
+      "sections.2.id": "c"
+    }
+  },
+  {
+    "name": "duplicate arrangement",
+    "example": "orders",
+    "expect": "arrangement-id",
+    "set": {
+      "arrangements.1.id": "long"
+    }
+  },
+  {
+    "name": "blank title",
+    "example": "orders",
+    "expect": "blank",
+    "set": {
+      "title": "  "
+    }
+  },
+  {
+    "name": "blank slide",
+    "example": "orders",
+    "expect": "blank",
+    "set": {
+      "sections.3.slides.0": "  "
+    }
+  },
+  {
+    "name": "instrument only",
+    "example": "variants",
+    "expect": "no-slides",
+    "set": {
+      "arrangements.0.order": [
+        "inst-i"
+      ]
+    }
+  },
+  {
+    "name": "mixed implicit language",
+    "example": "variants",
+    "expect": "implicit",
+    "set": {
+      "arrangements": []
+    }
+  },
+  {
+    "name": "valid explicit choice needed",
+    "example": "variants",
+    "expect": "valid",
+    "set": {
+      "arrangements.1.order": [
+        "pl-t"
+      ]
+    }
+  },
+  {
+    "name": "split repeat",
+    "example": "split",
+    "expect": "valid",
+    "set": {
+      "arrangements.0.order": [
+        "a",
+        "a"
+      ]
+    }
+  },
+  {
+    "name": "160 scalars",
+    "example": "personal",
+    "expect": "valid",
+    "set": {
+      "title": "ŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁŁ"
+    }
+  },
+  {
+    "name": "capo outside range",
+    "example": "personal",
+    "expect": "schema",
+    "set": {
+      "music": {
+        "capo": 25
+      }
+    }
+  },
+  {
+    "name": "capo minimum",
+    "example": "personal",
+    "expect": "valid",
+    "set": {
+      "music": {
+        "capo": -1
+      }
+    }
+  }
+]

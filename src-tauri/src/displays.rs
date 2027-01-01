@@ -246,29 +246,30 @@ pub async fn screens(app: AppHandle) -> Result<Vec<Screen>, String> {
             desktop.session.preview_revision(),
         )
     };
-    Ok(list
-        .iter()
-        .enumerate()
-        .map(|(i, m)| {
-            let k = key(m);
-            let route = map.routes.get(&k);
-            Screen {
-                operator: k == operator,
-                key: k,
-                number: i as u32 + 1,
-                name: names[i].clone(),
-                role: route.map(|r| r.role),
-                canvas: route.map(|r| r.mode.canvas()),
-                confirmed: route.is_some_and(|r| {
-                    r.acknowledged.as_ref().is_some_and(|ack| match r.role {
-                        Role::Live => *ack == live,
-                        Role::Preview => *ack == preview,
-                    })
-                }),
-                acknowledged_revision: route.and_then(|route| route.acknowledged.clone()),
-            }
-        })
-        .collect())
+    crate::wire::checked(
+        list.iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let k = key(m);
+                let route = map.routes.get(&k);
+                Screen {
+                    operator: k == operator,
+                    key: k,
+                    number: i as u32 + 1,
+                    name: names[i].clone(),
+                    role: route.map(|r| r.role),
+                    canvas: route.map(|r| r.mode.canvas()),
+                    confirmed: route.is_some_and(|r| {
+                        r.acknowledged.as_ref().is_some_and(|ack| match r.role {
+                            Role::Live => *ack == live,
+                            Role::Preview => *ack == preview,
+                        })
+                    }),
+                    acknowledged_revision: route.and_then(|route| route.acknowledged.clone()),
+                }
+            })
+            .collect(),
+    )
 }
 
 fn create(app: &AppHandle, m: &Monitor, badge: Option<String>) -> Result<WebviewWindow, String> {
@@ -325,15 +326,29 @@ fn create(app: &AppHandle, m: &Monitor, badge: Option<String>) -> Result<Webview
 pub async fn route(app: AppHandle, command: Routing) -> Result<Option<PreviewState>, String> {
     match command {
         Routing::Preview { target } => {
+            if let PreviewTarget::Review { song_id, index: 0 } = &target {
+                let id = library::song_id(song_id)?;
+                let request = desktop(&app)?.session.begin_preview();
+                let parts = library::read_review(app.clone(), id).await;
+                let mut desktop = desktop(&app)?;
+                if !desktop.session.preview_request_is_current(request) {
+                    return Ok(None);
+                }
+                return desktop
+                    .session
+                    .review_preview(request, id.to_string(), parts?)
+                    .map_err(str::to_owned);
+            }
             let (request, read_id) = {
                 let mut desktop = desktop(&app)?;
                 let session = &mut desktop.session;
                 let request = session.begin_preview();
                 match &target {
-                    PreviewTarget::Library { song_id, .. }
-                        if !session.previews_library(song_id) =>
-                    {
-                        (request, song_id.clone())
+                    PreviewTarget::Library { song_id, index } => {
+                        if *index != 0 {
+                            return Err("Stale preview".into());
+                        }
+                        (request, library::song_id(song_id)?.to_string())
                     }
                     _ => {
                         return session
@@ -342,7 +357,7 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<Option<PreviewSta
                     }
                 }
             };
-            let song = library::read_song(app.clone(), read_id).await;
+            let song = library::read_song(app.clone(), read_id.clone()).await;
             let mut desktop = desktop(&app)?;
             let session = &mut desktop.session;
             if !session.preview_request_is_current(request) {
@@ -351,8 +366,17 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<Option<PreviewSta
             return session
                 .select_preview(
                     request,
-                    target,
-                    Some(song.map_err(|_| "Cannot read stored song")?),
+                    PreviewTarget::Library {
+                        song_id: read_id,
+                        index: 0,
+                    },
+                    Some(song.map_err(|error| {
+                        if error == "arrangement-required" {
+                            error
+                        } else {
+                            "Cannot read stored song".into()
+                        }
+                    })?),
                 )
                 .map_err(str::to_owned);
         }
@@ -438,7 +462,7 @@ pub fn output_frame(
         Role::Live => state.session.audience(),
         Role::Preview => state.session.preview_frame(),
     };
-    Ok(route.frame(frame, shown.as_deref()))
+    crate::wire::checked(route.frame(frame, shown.as_deref()))
 }
 
 #[cfg(test)]

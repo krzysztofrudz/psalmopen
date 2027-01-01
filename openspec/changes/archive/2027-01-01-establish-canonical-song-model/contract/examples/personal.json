@@ -1,0 +1,24 @@
+{
+  "modelVersion": "draft-1",
+  "title": "Notatka",
+  "origin": {
+    "format": "personal"
+  },
+  "sections": [
+    {
+      "id": "s1",
+      "kind": "lyrics",
+      "slides": [
+        "Pierwszy wiersz\nDrugi wiersz"
+      ]
+    },
+    {
+      "id": "s2",
+      "kind": "lyrics",
+      "slides": [
+        "Kolejna część"
+      ]
+    }
+  ],
+  "arrangements": []
+}

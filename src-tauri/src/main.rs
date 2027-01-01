@@ -3,8 +3,10 @@
 mod contracts;
 mod displays;
 mod library;
+use psalmopen::limits;
 mod presentation;
 mod presentation_ipc;
+mod wire;
 
 use contracts::AppInfo;
 use tauri::{Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
@@ -38,7 +40,39 @@ fn local_page(url: &tauri::Url) -> bool {
 
 fn main() {
     let start_with_audience = std::env::args_os().any(|arg| arg == "--virtual-audience");
+    let commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        get_app_info,
+        presentation_ipc::operator_bootstrap,
+        presentation_ipc::slide_page,
+        presentation_ipc::operator_snapshot,
+        presentation_ipc::set_virtual_output,
+        presentation_ipc::focus_audience,
+        presentation_ipc::audience_snapshot,
+        presentation_ipc::audience_ready,
+        presentation_ipc::enqueue_song,
+        presentation_ipc::edit_queue,
+        presentation_ipc::preview_text,
+        library::song_text,
+        library::prepare_song,
+        displays::screens,
+        displays::route,
+        displays::output_frame,
+        library::import_songbook,
+        library::pending_songbook,
+        library::import_details,
+        library::inspect_import_song,
+        library::finish_songbook,
+        library::retry_library,
+        library::rebuild_library_index,
+        library::inspect_song,
+        library::copy_review_song,
+        library::export::export_song,
+        library::export::backup_library,
+        library::save_song,
+        library::search_songs,
+    ];
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(presentation_ipc::Presentation::default())
         .manage(displays::Map::default())
         .setup(move |app| {
@@ -63,26 +97,13 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .invoke_handler(tauri::generate_handler![
-            get_app_info,
-            presentation_ipc::operator_bootstrap,
-            presentation_ipc::operator_snapshot,
-            presentation_ipc::presentation_action,
-            presentation_ipc::set_virtual_output,
-            presentation_ipc::focus_audience,
-            presentation_ipc::audience_snapshot,
-            presentation_ipc::audience_ready,
-            presentation_ipc::enqueue_song,
-            presentation_ipc::edit_queue,
-            presentation_ipc::preview_text,
-            library::song_text,
-            displays::screens,
-            displays::route,
-            displays::output_frame,
-            library::import_songbook,
-            library::save_song,
-            library::search_songs,
-        ])
+        .invoke_handler(move |invoke| {
+            if invoke.message.command() == "presentation_action" {
+                presentation_ipc::dispatch_presentation_action(invoke)
+            } else {
+                commands(invoke)
+            }
+        })
         .run(tauri::generate_context!())
         .expect("failed to run PsalmOpen");
 }
