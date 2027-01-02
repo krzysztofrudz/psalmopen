@@ -1,5 +1,56 @@
 # Desktop verification
 
+## Manual playback check after the architecture changes (2027-01-02)
+
+The operator reported testing the application on a physical playback device.
+No issues were reported. The device model, operating system and individual
+scenarios were unspecified, so platform-specific projector checks remain open.
+
+## Architecture review follow-up (2027-01-02)
+
+- On Apple Silicon macOS 26.6.2, `pnpm verify` passed 139 Rust tests
+  (one opt-in test ignored), 62 frontend tests, bindings, strict Svelte
+  checks, Clippy and formatting. `pnpm build` produced the macOS bundle.
+  Strict OpenSpec validation passed for the change and all nine items.
+- Local filesystem tests checked the open staging descriptor had no links,
+  replaced competing entries before backup, publication and cleanup, and
+  checked both injected failure and successful publication. Read-only
+  reopening verified committed WAL data, integrity and indexed and
+  index-free recovery. The pinned rusqlite `serialize` feature is enabled;
+  no package version, lockfile, generated type or permission changed.
+- Svelte rendering tests checked English and Polish descriptions and disabled
+  states for part titles and eye buttons. Deferred IPC tests covered normal
+  overlapping choices, failed recovery, read-only retry and queue selection.
+- Only the macOS target was installed. Linux and Windows staging code was
+  neither compiled nor run here. No hardware projection was exercised.
+
+## Cross-platform architecture (2027-01-02)
+
+- **Software:** On Apple Silicon macOS 26.6.2 (25G83), `pnpm verify`
+  passed 137 Rust tests (one opt-in test ignored), 59 frontend tests,
+  binding comparison, strict Svelte checks, Clippy and formatting.
+  `pnpm build` produced `PsalmOpen.app`. Strict OpenSpec validation passed
+  for `prepare-cross-platform-architecture` and all nine items together.
+  Regeneration left the checked-in bindings unchanged. The manifest,
+  registered handlers and capability command sets agreed on 30 commands.
+  Versions, tool pins, dependencies, lockfiles, capabilities, navigation
+  restrictions and production CSP stayed unchanged.
+- **Local runtime:** A temporary instrumented Tauri debug build embedded
+  the production frontend and a WebView script that invoked the real
+  commands. Each run used a fresh temporary home and database, with outbound
+  IP and access to the operator profile denied by the process sandbox.
+  The normal launch imported the ten bundled sample songs. A stored
+  Preview loaded with virtual output closed and left Live unchanged.
+  After opening the audience, direct Play of another song was confirmed at
+  frame 1. Publishing Preview matched the selected text at frame 2.
+  Blackout and Stop were confirmed, then closing and reopening output
+  restored the stopped frame at revision 4. A separate `--virtual-audience`
+  launch confirmed frame 0 without a start command. Both processes exited
+  with code 0 on operator window destruction.
+- **Coverage limits:** The rehearsal drove IPC programmatically. Physical
+  display placement, overlapping refreshes and delivery were simulated.
+  No projector, external display, Windows, Linux or mobile runtime was tested.
+
 ## VideoPsalm display and review Preview follow-up (2027-01-01)
 
 - The operator reviewed and manually tested the completed changes, including

@@ -1,10 +1,10 @@
 use crate::{
     contracts::{
         AudienceSnapshot, OperatorBootstrap, OperatorSnapshot, OutputStatus, PresentationAction,
-        QueuedSong, SlidePage,
+        PreviewState, QueuedSong, Routing, SlidePage,
     },
     library, local_page,
-    presentation::Session,
+    presentation::{PendingPreview, PreparedPreview, PreviewData, Session},
     wire,
 };
 use serde::Deserialize;
@@ -19,17 +19,176 @@ use tauri::{
 };
 
 const AUDIENCE: &str = "audience";
+const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Debug, PartialEq)]
+enum Ready {
+    Retry,
+    Fail,
+    Active(bool),
+    Reveal,
+}
+
+impl Desktop {
+    fn reserve(&mut self, exists: bool) -> Result<Option<String>, String> {
+        if self.audience.creating.is_some() || self.audience.instance.is_some() {
+            return Ok(None);
+        }
+        if exists {
+            return Err("Wait for the audience window to close".into());
+        }
+        self.session.set_output(OutputStatus::Opening);
+        let instance = self.session.operator().revision;
+        self.audience.instance = Some(instance.clone());
+        self.audience.creating = Some(instance.clone());
+        Ok(Some(instance))
+    }
+
+    fn opening(&self, instance: &str) -> bool {
+        self.audience.instance.as_deref() == Some(instance)
+            && self.session.output() == OutputStatus::Opening
+    }
+
+    fn created(&mut self, instance: &str) -> bool {
+        if self.audience.creating.as_deref() != Some(instance) {
+            return false;
+        }
+        self.audience.creating = None;
+        self.opening(instance)
+    }
+
+    fn retire(&mut self, status: OutputStatus) {
+        self.audience.instance = None;
+        self.audience.timeout = None;
+        self.session.set_output(status);
+    }
+
+    fn destroyed(&mut self, instance: &str) -> bool {
+        if self.audience.instance.as_deref() != Some(instance) {
+            return false;
+        }
+        self.retire(OutputStatus::Stopped);
+        true
+    }
+
+    fn ready(
+        &mut self,
+        label: &str,
+        instance: &str,
+        revision: Option<&str>,
+    ) -> Result<Ready, String> {
+        if label != AUDIENCE || self.audience.instance.as_deref() != Some(instance) {
+            return Err("The audience window is no longer active".into());
+        }
+        let Some(revision) = revision else {
+            return Ok(Ready::Fail);
+        };
+        if self.audience.creating.is_some() || revision != self.session.audience().revision {
+            return Ok(Ready::Retry);
+        }
+        if self.session.output() == OutputStatus::Active {
+            return Ok(Ready::Active(self.session.acknowledge(revision)));
+        }
+        Ok(Ready::Reveal)
+    }
+
+    fn activate(&mut self, instance: &str, revision: &str) -> bool {
+        if !self.opening(instance) || revision != self.session.audience().revision {
+            return false;
+        }
+        self.audience.timeout = None;
+        self.session.set_output(OutputStatus::Active);
+        self.session.acknowledge(revision)
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Desktop {
     pub(crate) session: Session,
+    audience: AudienceWindow,
+}
+
+#[derive(Default)]
+struct AudienceWindow {
     instance: Option<String>,
-    creating: bool,
+    creating: Option<String>,
     timeout: Option<mpsc::Sender<()>>,
 }
 
 #[derive(Default)]
 pub struct Presentation(Mutex<Desktop>);
+
+#[test]
+fn retirement_during_creation_and_expired_callbacks() {
+    let mut d = Desktop::default();
+    assert!(d.reserve(true).is_err());
+    let old = d.reserve(false).unwrap().unwrap();
+    assert_eq!(d.ready(AUDIENCE, &old, Some("0")), Ok(Ready::Retry));
+    d.retire(OutputStatus::Stopped);
+    assert!(d.reserve(false).unwrap().is_none());
+    assert!(!d.created(&old));
+    let next = d.reserve(false).unwrap().unwrap();
+    assert!(!d.created(&old) && !d.destroyed(&old) && !d.opening(&old));
+    assert!(d.ready(AUDIENCE, &old, None).is_err());
+    assert!(d.created(&next));
+    assert_eq!(OPEN_TIMEOUT.as_secs(), 10);
+    assert!(d.opening(&next));
+    d.retire(OutputStatus::Unavailable);
+    assert!(!d.activate(&next, "0"));
+    assert_eq!(d.session.operator().frame_revision, "0");
+}
+
+#[test]
+fn readiness_cancels_timeout_and_confirms_each_frame_once() {
+    let mut d = Desktop::default();
+    let id = d.reserve(false).unwrap().unwrap();
+    assert!(d.created(&id));
+    let (tx, rx) = mpsc::channel();
+    d.audience.timeout = Some(tx);
+    assert!(d.ready("main", &id, Some("0")).is_err());
+    assert_eq!(d.ready(AUDIENCE, &id, Some("1")), Ok(Ready::Retry));
+    assert_eq!(d.ready(AUDIENCE, &id, Some("0")), Ok(Ready::Reveal));
+    assert!(d.activate(&id, "0"));
+    assert!(rx.try_recv() == Err(mpsc::TryRecvError::Disconnected));
+    assert!(!d.opening(&id));
+    assert_eq!(d.ready(AUDIENCE, &id, Some("0")), Ok(Ready::Active(false)));
+    assert_eq!(d.session.operator().revision, "3");
+    d.session.apply(PresentationAction::Next).unwrap();
+    assert_eq!(d.ready(AUDIENCE, &id, Some("1")), Ok(Ready::Active(true)));
+    assert_eq!(d.session.operator().revision, "5");
+    assert_eq!(d.session.operator().frame_revision, "1");
+}
+
+#[test]
+fn failed_output_reopens_at_the_current_masked_or_stopped_frame() {
+    for action in [
+        PresentationAction::Stop,
+        PresentationAction::SetBlackout { enabled: true },
+    ] {
+        let mut d = Desktop::default();
+        d.session.apply(action).unwrap();
+        let frame = serde_json::json!(d.session.audience());
+        assert_eq!(frame["blackout"], true);
+        let preview = serde_json::json!(d.session.bootstrap().preview);
+        for stage in 0..4 {
+            let id = d.reserve(false).unwrap().unwrap();
+            assert!(d.created(&id));
+            let revision = d.session.audience().revision;
+            match stage {
+                0 => (), // Creation failed.
+                1 => assert_eq!(d.ready(AUDIENCE, &id, None), Ok(Ready::Fail)),
+                2 => assert_eq!(d.ready(AUDIENCE, &id, Some(&revision)), Ok(Ready::Reveal)),
+                _ => assert!(d.activate(&id, &revision)), // Delivery failed after reveal.
+            }
+            d.retire(OutputStatus::Unavailable);
+            assert!(!d.session.operator().confirmed);
+            assert_eq!(serde_json::json!(d.session.audience()), frame);
+            assert_eq!(serde_json::json!(d.session.bootstrap().preview), preview);
+        }
+        let id = d.reserve(false).unwrap().unwrap();
+        assert!(d.created(&id) && d.activate(&id, frame["revision"].as_str().unwrap()));
+    }
+}
 
 pub(crate) fn desktop(app: &AppHandle) -> Result<MutexGuard<'_, Desktop>, String> {
     app.state::<Presentation>()
@@ -56,12 +215,7 @@ pub(crate) async fn on_main<T: Send + 'static>(
 }
 
 fn retire(app: &AppHandle, output: OutputStatus) -> Result<(), String> {
-    {
-        let mut desktop = desktop(app)?;
-        desktop.instance = None;
-        desktop.timeout = None;
-        desktop.session.set_output(output);
-    }
+    desktop(app)?.retire(output);
     if let Some(window) = app.get_webview_window(AUDIENCE) {
         let _ = window.hide();
         window.destroy().map_err(|error| error.to_string())?;
@@ -73,6 +227,7 @@ fn publish(app: &AppHandle) -> Result<OperatorSnapshot, String> {
     let audience = {
         let desktop = desktop(app)?;
         desktop
+            .audience
             .instance
             .as_ref()
             .map(|_| desktop.session.audience())
@@ -182,10 +337,91 @@ pub fn operator_snapshot(app: AppHandle) -> Result<OperatorSnapshot, String> {
 #[tauri::command]
 pub fn audience_snapshot(app: AppHandle, instance: String) -> Result<AudienceSnapshot, String> {
     let desktop = desktop(&app)?;
-    if desktop.instance.as_deref() != Some(&instance) {
+    if desktop.audience.instance.as_deref() != Some(&instance) {
         return Err("The audience window is no longer active".into());
     }
     wire::checked(desktop.session.audience())
+}
+
+#[derive(Deserialize)]
+struct RouteArguments {
+    command: Routing,
+}
+
+fn decode_route(label: &str, body: &InvokeBody) -> Result<Routing, &'static str> {
+    if label != "main" {
+        return Err("Unauthorized route");
+    }
+    let InvokeBody::Json(payload) = body else {
+        return Err("Invalid route");
+    };
+    RouteArguments::deserialize(payload)
+        .map(|args| args.command)
+        .map_err(|_| "Invalid route")
+}
+
+// Like presentation_action, Tauri has already checked the local capability here.
+pub(crate) fn dispatch_route(invoke: Invoke<tauri::Wry>) -> bool {
+    let Invoke {
+        message, resolver, ..
+    } = invoke;
+    let app = message.webview_ref().app_handle().clone();
+    match decode_route(message.webview_ref().label(), message.payload()) {
+        Err(error) => resolver.reject(error),
+        Ok(Routing::Preview { target }) => {
+            let prepared = desktop(&app)
+                .and_then(|mut d| d.session.prepare_preview(target).map_err(str::to_owned));
+            match prepared {
+                Err(error) => resolver.reject(error),
+                Ok(PreparedPreview::Selected(state)) => resolver.resolve(state),
+                Ok(PreparedPreview::Read(read)) => resolver.respond_async(async move {
+                    read_preview(app, read).await.map_err(Into::into)
+                }),
+            }
+        }
+        Ok(command) => resolver.respond_async(async move {
+            crate::displays::route(app, command)
+                .await
+                .map_err(Into::into)
+        }),
+    }
+    true
+}
+
+async fn read_preview(
+    app: AppHandle,
+    read: PendingPreview,
+) -> Result<Option<PreviewState>, String> {
+    if !read.current(&desktop(&app)?.session) {
+        return Ok(None);
+    }
+    let result = if read.review {
+        library::read_review(app.clone(), read.id)
+            .await
+            .map(PreviewData::Review)
+    } else {
+        library::read_song(app.clone(), read.id.to_string())
+            .await
+            .map(PreviewData::Stored)
+    };
+    read.finish(&mut desktop(&app)?.session, result)
+}
+
+#[test]
+fn route_requires_main_and_a_typed_envelope_before_admission() {
+    let body = InvokeBody::Json(
+        serde_json::json!({"command":{"kind":"preview","target":{"kind":"queue","slideId":1}}}),
+    );
+    assert!(decode_route("audience", &body).is_err());
+    assert!(decode_route("main", &InvokeBody::Json(serde_json::json!({}))).is_err());
+    for kind in ["identify", "detach", "assign"] {
+        let body =
+            InvokeBody::Json(serde_json::json!({"command":{"kind":kind,"key":"a","role":"live"}}));
+        assert!(!matches!(
+            decode_route("main", &body).unwrap(),
+            Routing::Preview { .. }
+        ));
+    }
 }
 
 struct AcceptedAction {
@@ -336,16 +572,13 @@ fn ipc_admission_order_survives_reversed_async_start_order() {
 
 fn watch_opening(app: &AppHandle, instance: String) -> Result<(), String> {
     let (sender, receiver) = mpsc::channel();
-    desktop(app)?.timeout = Some(sender);
+    desktop(app)?.audience.timeout = Some(sender);
     let handle = app.clone();
     std::thread::spawn(move || {
-        if receiver.recv_timeout(Duration::from_secs(10)) == Err(mpsc::RecvTimeoutError::Timeout) {
+        if receiver.recv_timeout(OPEN_TIMEOUT) == Err(mpsc::RecvTimeoutError::Timeout) {
             let app = handle.clone();
             let _ = handle.run_on_main_thread(move || {
-                let timed_out = desktop(&app).is_ok_and(|desktop| {
-                    desktop.instance.as_deref() == Some(&instance)
-                        && desktop.session.output() == OutputStatus::Opening
-                });
+                let timed_out = desktop(&app).is_ok_and(|desktop| desktop.opening(&instance));
                 if timed_out {
                     let _ = retire(&app, OutputStatus::Unavailable);
                     let _ = publish(&app);
@@ -358,19 +591,9 @@ fn watch_opening(app: &AppHandle, instance: String) -> Result<(), String> {
 
 async fn open_audience(app: &AppHandle) -> Result<OperatorSnapshot, String> {
     let instance = on_main(app, |app| {
-        let instance = {
-            let mut desktop = desktop(app)?;
-            if desktop.creating || desktop.instance.is_some() {
-                return Ok(None);
-            }
-            if app.get_webview_window(AUDIENCE).is_some() {
-                return Err("Wait for the audience window to close".into());
-            }
-            desktop.session.set_output(OutputStatus::Opening);
-            let instance = desktop.session.operator().revision;
-            desktop.instance = Some(instance.clone());
-            desktop.creating = true;
-            instance
+        let exists = app.get_webview_window(AUDIENCE).is_some();
+        let Some(instance) = desktop(app)?.reserve(exists)? else {
+            return Ok(None);
         };
         let _ = publish(app);
         Ok(Some(instance))
@@ -398,15 +621,8 @@ async fn open_audience(app: &AppHandle) -> Result<OperatorSnapshot, String> {
                 .build()?;
         window.on_window_event(move |event| {
             if matches!(event, WindowEvent::Destroyed) {
-                let current = desktop(&handle).is_ok_and(|mut desktop| {
-                    if desktop.instance.as_deref() != Some(&window_instance) {
-                        return false;
-                    }
-                    desktop.instance = None;
-                    desktop.timeout = None;
-                    desktop.session.set_output(OutputStatus::Stopped);
-                    true
-                });
+                let current =
+                    desktop(&handle).is_ok_and(|mut desktop| desktop.destroyed(&window_instance));
                 if current {
                     let _ = publish(&handle);
                 }
@@ -419,11 +635,7 @@ async fn open_audience(app: &AppHandle) -> Result<OperatorSnapshot, String> {
     .and_then(|result| result.map_err(|error| error.to_string()));
 
     on_main(app, move |app| {
-        let current = {
-            let mut desktop = desktop(app)?;
-            desktop.creating = false;
-            desktop.instance.as_deref() == Some(&instance)
-        };
+        let current = desktop(app)?.created(&instance);
         match window {
             Ok(window) if !current => {
                 let _ = window.destroy();
@@ -476,38 +688,26 @@ pub async fn audience_ready(
 ) -> Result<bool, String> {
     let app = window.app_handle().clone();
     on_main(&app, move |app| {
-        {
-            let desktop = desktop(app)?;
-            if window.label() != AUDIENCE || desktop.instance.as_deref() != Some(&instance) {
-                return Err("The audience window is no longer active".into());
+        let decision = desktop(app)?.ready(window.label(), &instance, revision.as_deref())?;
+        match decision {
+            Ready::Retry => return Ok(false),
+            Ready::Fail => retire(app, OutputStatus::Unavailable)?,
+            Ready::Active(changed) => {
+                if changed {
+                    notify_operator(app)?;
+                }
+                return Ok(true);
             }
-            if revision.is_some()
-                && (desktop.creating || revision != Some(desktop.session.audience().revision))
-            {
-                return Ok(false);
+            Ready::Reveal => {
+                if let Err(error) = window.show() {
+                    let _ = retire(app, OutputStatus::Unavailable);
+                    let _ = publish(app);
+                    return Err(error.to_string());
+                }
+                if !desktop(app)?.activate(&instance, revision.as_deref().unwrap_or_default()) {
+                    return Ok(false);
+                }
             }
-        }
-        if revision.is_none() {
-            retire(app, OutputStatus::Unavailable)?;
-        } else if desktop(app)?.session.output() == OutputStatus::Active {
-            if desktop(app)?
-                .session
-                .acknowledge(revision.as_deref().unwrap_or_default())
-            {
-                notify_operator(app)?;
-            }
-            return Ok(true);
-        } else if let Err(error) = window.show() {
-            let _ = retire(app, OutputStatus::Unavailable);
-            let _ = publish(app);
-            return Err(error.to_string());
-        } else {
-            let mut desktop = desktop(app)?;
-            desktop.timeout = None;
-            desktop.session.set_output(OutputStatus::Active);
-            desktop
-                .session
-                .acknowledge(revision.as_deref().unwrap_or_default());
         }
         publish(app)?;
         Ok(true)

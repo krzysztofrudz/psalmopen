@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { backupLibrary, copyReviewSong, exportSong, finishSongbook, importDetails, importSongbook,
-    inspectImportSong, inspectSong, pendingSongbook, prepareSong, rebuildLibraryIndex, retryLibrary, songText, searchSongs } from "../services/desktop";
+    inspectImportSong, inspectSong, pendingSongbook, prepareSong, rebuildLibraryIndex, retryLibrary, songText, searchSongs } from "../services/library";
   import type { QueueEdit } from "../types/generated/QueueEdit";
   import type { PresentationAction } from "../types/generated/PresentationAction";
   import type { LiveOrigin } from "../types/generated/LiveOrigin";

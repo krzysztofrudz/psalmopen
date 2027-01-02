@@ -1,83 +1,33 @@
 use crate::{
-    contracts::{
-        AudienceSnapshot, CanvasSize, PreviewState, PreviewTarget, ProjectionFrame, Role, Routing,
-        Screen,
-    },
-    library, local_page,
+    contracts::{ProjectionFrame, Role, Routing, Screen},
+    local_page,
     presentation_ipc::desktop,
 };
 use std::{collections::HashMap, sync::Mutex, time::Duration};
-use tauri::{
-    AppHandle, Manager, Monitor, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-};
+use tauri::{AppHandle, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct DisplayMode {
-    size: PhysicalSize<u32>,
-    scale: f64,
-}
+use crate::projection_frame::{DisplayMode, FrameState};
 
-impl DisplayMode {
-    fn for_monitor(monitor: &Monitor) -> Self {
-        Self {
-            size: *monitor.size(),
-            scale: monitor.scale_factor(),
-        }
-    }
-
-    fn canvas(self) -> CanvasSize {
-        let logical = self.size.to_logical::<f64>(self.scale);
-        CanvasSize {
-            width: (logical.width.round() as u32).max(1),
-            height: (logical.height.round() as u32).max(1),
-        }
+fn mode(m: &Monitor) -> DisplayMode {
+    DisplayMode {
+        width: m.size().width,
+        height: m.size().height,
+        scale: m.scale_factor(),
     }
 }
 
 struct Output {
     role: Role,
     label: String,
-    acknowledged: Option<String>,
-    mode: DisplayMode,
-    mode_revision: u64,
-}
-
-impl Output {
-    fn update_mode(&mut self, mode: DisplayMode) {
-        if self.mode != mode {
-            self.mode = mode;
-            self.mode_revision += 1;
-            self.acknowledged = None;
-        }
-    }
-
-    fn frame(
-        &mut self,
-        snapshot: AudienceSnapshot,
-        shown: Option<&str>,
-    ) -> Option<ProjectionFrame> {
-        let canvas = self.mode.canvas();
-        let token = format!(
-            "{}:{}:{}x{}",
-            snapshot.revision, self.mode_revision, canvas.width, canvas.height
-        );
-        if shown == Some(token.as_str()) {
-            self.acknowledged = Some(snapshot.revision);
-            None
-        } else {
-            Some(ProjectionFrame {
-                snapshot,
-                canvas,
-                token,
-            })
-        }
-    }
+    frame: FrameState,
+    observed: u64,
 }
 
 #[derive(Default)]
 struct Layout {
     routes: HashMap<String, Output>,
     counter: u64,
+    refresh: u64,
 }
 
 #[derive(Default)]
@@ -142,33 +92,35 @@ async fn names(app: &AppHandle, list: &[Monitor]) -> Result<Vec<String>, String>
 }
 
 async fn show(window: &WebviewWindow, m: &Monitor, badge: bool) -> Result<(), String> {
+    let monitor = m.clone();
+    let handle = window.clone();
+    crate::presentation_ipc::on_main(window.app_handle(), move |_| {
+        place(&handle, &monitor, badge)
+    })
+    .await
+}
+
+fn place(window: &WebviewWindow, m: &Monitor, badge: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         use objc2_app_kit::{NSStatusWindowLevel, NSWindow};
 
-        let monitor = m.clone();
-        let handle = window.clone();
-        crate::presentation_ipc::on_main(window.app_handle(), move |_| {
-            let mut frame = appkit_screen(&monitor)
-                .ok_or("Display disconnected")?
-                .frame();
-            if badge {
-                frame.origin.x += (frame.size.width - 560.) / 2.;
-                frame.origin.y += (frame.size.height - 170.) / 2.;
-                frame.size.width = 560.;
-                frame.size.height = 170.;
-            }
-            let ptr = handle.ns_window().map_err(|e| e.to_string())?;
-            // SAFETY: Tauri owns this NSWindow; the handle stays alive on the main thread.
-            let native = unsafe { &*ptr.cast::<NSWindow>() };
-            // Floating windows sit below the menu bar and its status items. Identification
-            // badges must sit above projection windows, even when a route is resized.
-            native.setLevel(NSStatusWindowLevel + if badge { 2 } else { 1 });
-            native.setFrame_display(frame, true);
-            native.orderFrontRegardless();
-            Ok(())
-        })
-        .await
+        let mut frame = appkit_screen(m).ok_or("Display disconnected")?.frame();
+        if badge {
+            frame.origin.x += (frame.size.width - 560.) / 2.;
+            frame.origin.y += (frame.size.height - 170.) / 2.;
+            frame.size.width = 560.;
+            frame.size.height = 170.;
+        }
+        let ptr = window.ns_window().map_err(|e| e.to_string())?;
+        // SAFETY: Tauri owns this NSWindow; the handle stays alive on the main thread.
+        let native = unsafe { &*ptr.cast::<NSWindow>() };
+        // Floating windows sit below the menu bar and its status items. Identification
+        // badges must sit above projection windows, even when a route is resized.
+        native.setLevel(NSStatusWindowLevel + if badge { 2 } else { 1 });
+        native.setFrame_display(frame, true);
+        native.orderFrontRegardless();
+        Ok(())
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -179,6 +131,10 @@ async fn show(window: &WebviewWindow, m: &Monitor, badge: bool) -> Result<(), St
 
 fn close(app: &AppHandle, target: &str) -> Result<(), String> {
     let removed = layout(app)?.routes.remove(target);
+    destroy(app, removed)
+}
+
+fn destroy(app: &AppHandle, removed: Option<Output>) -> Result<(), String> {
     if let Some(output) = removed
         && let Some(window) = app.get_webview_window(&output.label)
     {
@@ -188,56 +144,95 @@ fn close(app: &AppHandle, target: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn refresh_modes(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
-    for monitor in monitors {
-        let target = key(monitor);
-        let mode = DisplayMode::for_monitor(monitor);
-        let label = layout(app)?
-            .routes
-            .get(&target)
-            .filter(|output| output.mode != mode)
-            .map(|output| output.label.clone());
-        let Some(window) = label.and_then(|label| app.get_webview_window(&label)) else {
-            continue;
+struct Observation {
+    key: String,
+    label: String,
+    number: u64,
+}
+
+impl Layout {
+    fn capture(&mut self) -> Vec<Observation> {
+        self.refresh += 1;
+        self.routes
+            .iter()
+            .map(|(key, r)| Observation {
+                key: key.clone(),
+                label: r.label.clone(),
+                number: self.refresh,
+            })
+            .collect()
+    }
+
+    // Mark even an unchanged mode or failed placement as observed.
+    fn observe(&mut self, o: &Observation, next: Option<DisplayMode>) -> Effect {
+        let Some(r) = self.routes.get_mut(&o.key) else {
+            return Effect::Skip;
         };
-        #[cfg(not(target_os = "macos"))]
-        window
-            .set_size(mode.size)
-            .map_err(|error| error.to_string())?;
-        if let Err(error) = show(&window, monitor, false).await {
-            // A detach during native placement is already handled by routing.
-            if app.get_webview_window(window.label()).is_none() {
-                continue;
-            }
-            return Err(error);
+        if r.label != o.label || r.observed >= o.number {
+            return Effect::Skip;
         }
-        if let Some(output) = layout(app)?.routes.get_mut(&target)
-            && output.label == window.label()
-        {
-            output.update_mode(mode);
+        r.observed = o.number;
+        match next {
+            None => Effect::Detach(self.routes.remove(&o.key)),
+            Some(mode) if mode != r.frame.mode => Effect::Resize(mode),
+            _ => Effect::Skip,
         }
     }
-    Ok(())
+
+    fn commit(&mut self, o: &Observation, mode: DisplayMode) {
+        if let Some(r) = self.routes.get_mut(&o.key)
+            && r.label == o.label
+            && r.observed == o.number
+        {
+            r.frame.update_mode(mode);
+        }
+    }
+}
+
+enum Effect {
+    Skip,
+    Detach(Option<Output>),
+    Resize(DisplayMode),
 }
 
 #[tauri::command]
 pub async fn screens(app: AppHandle) -> Result<Vec<Screen>, String> {
+    let observations = layout(&app)?.capture();
     let (operator, list) = monitors(&app)?;
     let names = names(&app, &list).await?;
-    let stale: Vec<_> = layout(&app)?
-        .routes
-        .iter()
-        .filter(|(k, route)| {
-            **k == operator
-                || !list.iter().any(|m| key(m) == **k)
-                || app.get_webview_window(&route.label).is_none()
-        })
-        .map(|(k, _)| k.clone())
-        .collect();
-    for k in stale {
-        close(&app, &k)?;
-    }
-    refresh_modes(&app, &list).await?;
+    let samples = list.clone();
+    let excluded = operator.clone();
+    crate::presentation_ipc::on_main(&app, move |app| {
+        let mut result = Ok(());
+        for o in observations {
+            let window = app.get_webview_window(&o.label);
+            let monitor = samples
+                .iter()
+                .find(|m| key(m) == o.key && o.key != excluded && window.is_some());
+            let effect = layout(app)?.observe(&o, monitor.map(mode));
+            let applied = match effect {
+                Effect::Skip => continue,
+                Effect::Detach(output) => destroy(app, output),
+                Effect::Resize(next) => {
+                    let window = window.unwrap();
+                    let m = monitor.unwrap();
+                    let resize = || {
+                        #[cfg(not(target_os = "macos"))]
+                        window.set_size(*m.size()).map_err(|e| e.to_string())?;
+                        place(&window, m, false)
+                    };
+                    let placed = resize();
+                    if placed.is_ok() {
+                        layout(app)?.commit(&o, next);
+                    }
+                    placed
+                }
+            };
+            result = result.and(applied);
+        }
+        result
+    })
+    .await?;
     let map = layout(&app)?;
     let (live, preview) = {
         let desktop = desktop(&app)?;
@@ -258,14 +253,17 @@ pub async fn screens(app: AppHandle) -> Result<Vec<Screen>, String> {
                     number: i as u32 + 1,
                     name: names[i].clone(),
                     role: route.map(|r| r.role),
-                    canvas: route.map(|r| r.mode.canvas()),
+                    canvas: route.map(|r| r.frame.mode.canvas()),
                     confirmed: route.is_some_and(|r| {
-                        r.acknowledged.as_ref().is_some_and(|ack| match r.role {
-                            Role::Live => *ack == live,
-                            Role::Preview => *ack == preview,
-                        })
+                        r.frame
+                            .acknowledged
+                            .as_ref()
+                            .is_some_and(|ack| match r.role {
+                                Role::Live => *ack == live,
+                                Role::Preview => *ack == preview,
+                            })
                     }),
-                    acknowledged_revision: route.and_then(|route| route.acknowledged.clone()),
+                    acknowledged_revision: route.and_then(|route| route.frame.acknowledged.clone()),
                 }
             })
             .collect(),
@@ -322,64 +320,9 @@ fn create(app: &AppHandle, m: &Monitor, badge: Option<String>) -> Result<Webview
     Ok(window)
 }
 
-#[tauri::command]
-pub async fn route(app: AppHandle, command: Routing) -> Result<Option<PreviewState>, String> {
+pub async fn route(app: AppHandle, command: Routing) -> Result<(), String> {
     match command {
-        Routing::Preview { target } => {
-            if let PreviewTarget::Review { song_id, index: 0 } = &target {
-                let id = library::song_id(song_id)?;
-                let request = desktop(&app)?.session.begin_preview();
-                let parts = library::read_review(app.clone(), id).await;
-                let mut desktop = desktop(&app)?;
-                if !desktop.session.preview_request_is_current(request) {
-                    return Ok(None);
-                }
-                return desktop
-                    .session
-                    .review_preview(request, id.to_string(), parts?)
-                    .map_err(str::to_owned);
-            }
-            let (request, read_id) = {
-                let mut desktop = desktop(&app)?;
-                let session = &mut desktop.session;
-                let request = session.begin_preview();
-                match &target {
-                    PreviewTarget::Library { song_id, index } => {
-                        if *index != 0 {
-                            return Err("Stale preview".into());
-                        }
-                        (request, library::song_id(song_id)?.to_string())
-                    }
-                    _ => {
-                        return session
-                            .select_preview(request, target, None)
-                            .map_err(str::to_owned);
-                    }
-                }
-            };
-            let song = library::read_song(app.clone(), read_id.clone()).await;
-            let mut desktop = desktop(&app)?;
-            let session = &mut desktop.session;
-            if !session.preview_request_is_current(request) {
-                return Ok(None);
-            }
-            return session
-                .select_preview(
-                    request,
-                    PreviewTarget::Library {
-                        song_id: read_id,
-                        index: 0,
-                    },
-                    Some(song.map_err(|error| {
-                        if error == "arrangement-required" {
-                            error
-                        } else {
-                            "Cannot read stored song".into()
-                        }
-                    })?),
-                )
-                .map_err(str::to_owned);
-        }
+        Routing::Preview { .. } => unreachable!("handled at admission"),
         Routing::Detach { key: target } => {
             let keys: Vec<_> = layout(&app)?.routes.keys().cloned().collect();
             for k in keys {
@@ -428,9 +371,8 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<Option<PreviewSta
                 Output {
                     label: window.label().to_owned(),
                     role,
-                    acknowledged: None,
-                    mode: DisplayMode::for_monitor(m),
-                    mode_revision: 0,
+                    frame: FrameState::new(mode(m)),
+                    observed: 0,
                 },
             );
             if let Err(error) = show(&window, m, false).await {
@@ -444,7 +386,7 @@ pub async fn route(app: AppHandle, command: Routing) -> Result<Option<PreviewSta
             }
         }
     }
-    Ok(None)
+    Ok(())
 }
 
 #[tauri::command]
@@ -462,7 +404,7 @@ pub fn output_frame(
         Role::Live => state.session.audience(),
         Role::Preview => state.session.preview_frame(),
     };
-    crate::wire::checked(route.frame(frame, shown.as_deref()))
+    crate::wire::checked(route.frame.frame(frame, shown.as_deref()))
 }
 
 #[cfg(test)]
@@ -470,18 +412,96 @@ mod tests {
     use super::*;
     use crate::presentation::Session;
 
+    use crate::contracts::CanvasSize;
+    const FIRST: DisplayMode = DisplayMode {
+        width: 2400,
+        height: 1800,
+        scale: 2.0,
+    };
+
+    #[test]
+    fn canvas_matches_native_conversion() {
+        for scale in [1., 1.25, 1.5, 2., 2.75, 3.] {
+            for width in [0, 1, 3, 2001, 2400] {
+                let physical = tauri::PhysicalSize::new(width, 1u32);
+                let logical = physical.to_logical::<f64>(scale);
+                let canvas = DisplayMode {
+                    width,
+                    height: 1,
+                    scale,
+                }
+                .canvas();
+                assert_eq!(canvas.width, (logical.width.round() as u32).max(1));
+                assert_eq!(canvas.height, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn newer_observations_win_before_placement_even_on_failure_or_no_change() {
+        let equal = DisplayMode {
+            width: 1200,
+            height: 900,
+            scale: 1.,
+        };
+        for (next, fail) in [(equal, false), (FIRST, false), (equal, true)] {
+            let mut map = Layout::default();
+            map.routes.insert(
+                "screen".into(),
+                Output {
+                    label: "one".into(),
+                    role: Role::Live,
+                    observed: 0,
+                    frame: FrameState::new(FIRST),
+                },
+            );
+            let session = Session::default();
+            let mut placements = Vec::new();
+            let a = map.capture().pop().unwrap();
+            let b = map.capture().pop().unwrap();
+            let frame = &mut map.routes.get_mut("screen").unwrap().frame;
+            let first = "0:0:1200x900";
+            assert!(frame.frame(session.audience(), Some(first)).is_none());
+            if let Effect::Resize(m) = map.observe(&b, Some(next)) {
+                placements.push(m);
+                if !fail {
+                    map.commit(&b, m);
+                }
+            }
+            let frame = &mut map.routes.get_mut("screen").unwrap().frame;
+            let token = if fail || next == FIRST {
+                first
+            } else {
+                "0:1:1200x900"
+            };
+            assert!(frame.frame(session.audience(), Some(token)).is_none());
+            assert!(matches!(
+                map.observe(&a, Some(DisplayMode { scale: 1., ..FIRST })),
+                Effect::Skip
+            ));
+            assert!(matches!(map.observe(&a, None), Effect::Skip));
+            assert_eq!(placements.len(), usize::from(next != FIRST));
+            let frame = &mut map.routes.get_mut("screen").unwrap().frame;
+            assert_eq!(frame.acknowledged.as_deref(), Some("0"));
+            assert_eq!(frame.frame(session.audience(), None).unwrap().token, token);
+            if fail {
+                let retry = map.capture().pop().unwrap();
+                assert!(matches!(map.observe(&retry, Some(next)), Effect::Resize(_)));
+                map.commit(&retry, next);
+            }
+            let c = map.capture().pop().unwrap();
+            let scaled = DisplayMode { scale: 1.5, ..next };
+            assert!(matches!(map.observe(&c, Some(scaled)), Effect::Resize(_)));
+            map.routes.get_mut("screen").unwrap().label = "two".into();
+            map.commit(&c, scaled);
+            assert_eq!(map.routes["screen"].frame.mode, next);
+            assert!(matches!(map.observe(&c, None), Effect::Skip));
+        }
+    }
+
     #[test]
     fn a_mode_change_reissues_the_same_slide_with_new_canvas_dimensions() {
-        let mut output = Output {
-            role: Role::Live,
-            label: "projection-1".into(),
-            acknowledged: None,
-            mode_revision: 0,
-            mode: DisplayMode {
-                size: PhysicalSize::new(2400, 1800),
-                scale: 2.0,
-            },
-        };
+        let mut output = FrameState::new(FIRST);
         let session = Session::default();
         let first = output.frame(session.audience(), None).unwrap();
         assert_eq!(
@@ -502,7 +522,8 @@ mod tests {
         );
 
         output.update_mode(DisplayMode {
-            size: PhysicalSize::new(3200, 1800),
+            width: 3200,
+            height: 1800,
             scale: 2.0,
         });
         assert_eq!(output.acknowledged, None);
@@ -524,7 +545,8 @@ mod tests {
                 .is_none()
         );
         output.update_mode(DisplayMode {
-            size: PhysicalSize::new(2400, 1800),
+            width: 2400,
+            height: 1800,
             scale: 2.0,
         });
         assert!(
@@ -537,18 +559,20 @@ mod tests {
 
     #[test]
     fn clearing_a_preview_replaces_the_rendered_frame_without_changing_live() {
-        let mut output = Output {
-            role: Role::Preview,
-            label: "projection-1".into(),
-            acknowledged: None,
-            mode: DisplayMode {
-                size: PhysicalSize::new(1200, 900),
-                scale: 1.0,
-            },
-            mode_revision: 0,
-        };
+        let mut output = FrameState::new(FIRST);
         let mut session = Session::default();
         let before = output.frame(session.preview_frame(), None).unwrap();
+        let mut live = FrameState::new(FIRST);
+        assert!(
+            live.frame(session.audience(), Some(&before.token))
+                .is_none()
+        );
+        assert!(output.acknowledged.is_none());
+        assert!(
+            output
+                .frame(session.preview_frame(), Some(&before.token))
+                .is_none()
+        );
         session
             .edit(crate::contracts::QueueEdit::Remove { entry: 1 })
             .unwrap();
@@ -556,6 +580,8 @@ mod tests {
             .frame(session.preview_frame(), Some(&before.token))
             .unwrap();
         assert!(cleared.snapshot.blackout && cleared.snapshot.slide.text.is_empty());
+        assert_ne!(cleared.snapshot.revision, output.acknowledged.unwrap());
+        assert_eq!(live.acknowledged, Some(session.audience().revision));
         assert_eq!(session.audience().revision, "0");
         assert!(!session.audience().blackout);
     }

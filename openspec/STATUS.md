@@ -18,6 +18,9 @@ and their verification notes are preserved on `legacy/electron`.
 
 ## Consolidated specifications
 
+The [archived cross-platform architecture change](changes/archive/2027-01-02-prepare-cross-platform-architecture/tasks.md)
+extended both specifications with Preview, output delivery and recovery guarantees.
+
 - [Canonical song model](specs/canonical-song-model/spec.md), established by
   the [archived song model change](changes/archive/2027-01-01-establish-canonical-song-model/tasks.md)
   and extended by the [archived VideoPsalm compatibility change](changes/archive/2027-01-01-improve-videopsalm-compatibility/tasks.md).

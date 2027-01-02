@@ -2,8 +2,10 @@
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import DiagnosticsPanel from "../DiagnosticsPanel.svelte";
-  import { enqueueSong, editQueue, focusAudience, loadOperator, onOperatorChanged, readOperator, selectPreview,
-    sendPresentationAction, setVirtualOutput, type LoadedOperator, type LoadedPreview } from "../services/desktop";
+  import { focusAudience, setVirtualOutput } from "../services/projection";
+  import { enqueueSong, editQueue, loadOperator, onOperatorChanged, readOperator,
+    sendPresentationAction, type LoadedOperator, type LoadedPreview } from "../services/presentation";
+  import { PreviewSelection } from "./previewSelection.svelte";
   import type { OperatorSnapshot } from "../types/generated/OperatorSnapshot";
   import type { PresentationAction } from "../types/generated/PresentationAction";
   import type { QueueEdit } from "../types/generated/QueueEdit";
@@ -39,9 +41,11 @@
   let screensUnknown = $state(true);
   let staged = $state<LoadedPreview>();
   let remaining = $state(0);
-  let previewLoading = $state(false);
-  let previewProblem = $state<keyof Messages>();
-  let previewRequest = 0;
+  const selection = new PreviewSelection(applyPreview, update, knownError);
+  const previewLoading = $derived(selection.loading || selection.retryNeeded);
+  const selectReason = $derived(selection.partRestriction && text[selection.partRestriction]);
+  const previewWait = $derived(selectReason ?? text.previewLoading);
+  const previewProblem = $derived(selection.problem);
   let deckRevision: {revision: string} | undefined;
   let pending = $state(false);
   let publication = 0;
@@ -68,7 +72,7 @@
   const pendingReason = $derived(available ? undefined : ready ? text.pending : text.connecting);
   const canStop = $derived(!stopPending && (available && !!live || publicationPending || maskPending && !!live));
   const canMask = $derived(!maskPending && (available || publicationPending));
-  const previewReason = $derived(previewLoading ? text.previewLoading
+  const previewReason = $derived(previewLoading ? previewWait
     : stored?.kind === "review" ? text.confirmOrder
     : !preview ? text.noPreview : preview.omitted ? text.previewSkipped : pendingReason);
   const output = $derived(snapshot?.output ?? "stopped");
@@ -104,6 +108,7 @@
   }
   function applyPreview(next:LoadedPreview) {
     if (!disposed && isNewer(next,staged)) staged=next;
+    return !disposed && staged?.revision === next.revision;
   }
   function update(data:LoadedOperator) {
     if(disposed)return;
@@ -142,7 +147,9 @@
         if (disposed) { await release(); return; }
         unsubscribe = release;
       }
-      update(await loadOperator());
+      const data = await loadOperator(() => !disposed);
+      if (disposed) return;
+      update(data);
       recoveryNeeded = false;
       ready = true;
     } catch {
@@ -171,7 +178,7 @@
   }
   onMount(()=>{
     void recover();
-    return ()=>{disposed=true; void unsubscribe?.();};
+    return ()=>{disposed=true; selection.dispose(); void unsubscribe?.();};
   });
   async function emergency(value: Extract<PresentationAction, {kind:"stop"|"setBlackout"}>) {
     const stop = value.kind === "stop";
@@ -214,6 +221,7 @@
     action({kind:"publishPreview", revision:staged.revision});
   }
   function queueSong(id: string, snapshot?: string) {
+    if (snapshot && previewLoading) return;
     void run(async()=>{
       const result = await enqueueSong(id, snapshot);
       update(result.presentation);
@@ -224,29 +232,16 @@
     if (stored?.kind !== "review" || !staged || previewLoading || !available) return;
     void openPreview({kind:"acceptParts", revision:staged.revision});
   }
-  async function openPreview(target:PreviewTarget, reveal?:()=>Promise<void>) {
+  function openPreview(target:PreviewTarget, reveal?:()=>Promise<void>) {
     if (!ready || disposed) return;
-    const request = ++previewRequest;
     const active = document.activeElement;
-    previewLoading = true;
-    previewProblem = undefined;
-    try {
-      const state = await selectPreview(target, () => request === previewRequest && !disposed);
-      if (state && request === previewRequest) applyPreview(state);
-      if (!state || request !== previewRequest || state.revision !== staged?.revision || disposed) return;
+    return selection.open(target, async current => {
       await reveal?.();
       await tick();
-      if (!disposed && request === previewRequest && active && !active.isConnected && document.activeElement === document.body) {
+      if (current() && active && !active.isConnected && document.activeElement === document.body) {
         previewHeading?.focus();
       }
-    } catch (error) {
-      if (!disposed && request === previewRequest) {
-        previewProblem = knownError(error) ?? "actionError";
-        if (!knownError(error)) await recover();
-      }
-    } finally {
-      if (request === previewRequest && !disposed) previewLoading = false;
-    }
+    });
   }
   function edit(value:QueueEdit) {
     return run(async()=>{
@@ -304,6 +299,7 @@
       <div role="alert">
         {text[problem ?? previewProblem ?? "actionError"]}
         {#if recoveryNeeded}<button disabled={recovering} onclick={()=>{problem=undefined;void recover();}}>{text.retry}</button>{/if}
+        {#if selection.retryNeeded}<button onclick={()=>selection.retry()}>{text.retry}</button>{/if}
       </div>
     {/if}
   </header>
@@ -331,13 +327,13 @@
           {#if staged?.library && preview}
             {const binding = $derived(staged.library)}
             <IconButton icon="plus" label={text.add} target={preview.name}
-              reason={previewLoading ? text.previewLoading : pendingReason ?? (remaining < staged.slideCount ? text.queueCapacity : undefined)}
+              reason={previewLoading ? previewWait : pendingReason ?? (remaining < staged.slideCount ? text.queueCapacity : undefined)}
               activate={()=>queueSong(binding.identity.songId, binding.snapshot)}/>
           {/if}
           {@render previewButton()}
         </div>
         {#if previewLoading || !preview || preview.omitted}
-          <p role="status">{previewLoading ? text.previewLoading : preview?.omitted ? text.previewSkipped : text.noPreview}</p>
+          <p role="status">{previewLoading ? previewWait : preview?.omitted ? text.previewSkipped : text.noPreview}</p>
         {/if}
         {#if stored?.kind === "review" && staged}
           {const review = $derived(staged)}
@@ -355,15 +351,15 @@
           virtualLabel={text.virtual} slide={preview}/>
         {#if stored?.kind === "review" && staged}
           {const review = $derived(staged)}
-          <SlideList slides={review.slides} {text} selected={stored.index} liveLabel={currentLabel}
+          <SlideList slides={review.slides} {text} {selectReason} selected={stored.index} liveLabel={currentLabel}
             select={index=>inspect({kind:"reviewPart",revision:review.revision,index})}/>
         {:else if stored && staged?.library}
           {const song = $derived(stored)}
           {const binding = $derived(staged.library)}
           {#key binding.snapshot}
-          <SlideList slides={staged.slides} {text} selected={song.index}
+          <SlideList slides={staged.slides} {text} {selectReason} selected={song.index}
             live={currentLibraryPart(binding.identity, liveSong)} liveLabel={currentLabel}
-            playReason={pendingReason}
+            playReason={previewLoading ? previewWait : pendingReason}
             select={index=>inspect({kind:"libraryPart",snapshot:binding.snapshot,index})}
             play={index=>action({kind:"libraryPart",snapshot:binding.snapshot,index})}/>
           {/key}

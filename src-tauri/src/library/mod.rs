@@ -1,5 +1,6 @@
 mod adapt;
-pub(crate) mod export;
+mod export;
+pub(crate) mod export_ipc;
 mod import;
 mod inline;
 mod store;
@@ -931,6 +932,180 @@ mod tests {
         contracts::{LiveOrigin, OutputStatus, PresentationAction, PreviewTarget, QueueEdit},
         presentation::Session,
     };
+
+    fn pending(session: &mut Session, review: bool) -> crate::presentation::PendingPreview {
+        let song_id = "002".to_string();
+        let target = if review {
+            PreviewTarget::Review { song_id, index: 0 }
+        } else {
+            PreviewTarget::Library { song_id, index: 0 }
+        };
+        let crate::presentation::PreparedPreview::Read(read) =
+            session.prepare_preview(target).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(read.id, 2);
+        read
+    }
+
+    fn data(review: bool) -> crate::presentation::PreviewData {
+        use crate::presentation::PreviewData;
+        if review {
+            PreviewData::Review(ReviewParts {
+                title: "Held".into(),
+                parts: vec!["A".into(), "B".into()],
+                missing_marker: Some(3),
+            })
+        } else {
+            PreviewData::Stored(fixture(&["Same", "Same"]))
+        }
+    }
+
+    #[test]
+    fn admission_preserves_validation_order_and_snapshot_authority() {
+        use PreviewTarget::*;
+        let mut s = Session::default();
+        let first = pending(&mut s, true);
+        assert!(
+            s.prepare_preview(Review {
+                song_id: "x".into(),
+                index: 0
+            })
+            .is_err()
+        );
+        assert!(first.current(&s));
+        for target in [
+            Library {
+                song_id: "x".into(),
+                index: 0,
+            },
+            Library {
+                song_id: "1".into(),
+                index: 1,
+            },
+            Review {
+                song_id: "1".into(),
+                index: 1,
+            },
+            Queue { slide_id: 999 },
+            LibraryPart {
+                snapshot: "0".into(),
+                index: 0,
+            },
+            ReviewPart {
+                revision: "0".into(),
+                index: 0,
+            },
+        ] {
+            let old = pending(&mut s, false);
+            assert!(s.prepare_preview(target).is_err());
+            assert!(!old.current(&s));
+            assert_eq!(s.preview_revision(), "0");
+        }
+        for (review, error, expected) in [
+            (true, "held", "held"),
+            (false, "read", "Cannot read stored song"),
+            (false, "arrangement-required", "arrangement-required"),
+        ] {
+            assert_eq!(
+                pending(&mut s, review)
+                    .finish(&mut s, Err(error.into()))
+                    .err()
+                    .unwrap(),
+                expected
+            );
+        }
+        pending(&mut s, true)
+            .finish(&mut s, Ok(data(true)))
+            .unwrap();
+        let old = s.preview_revision();
+        s.prepare_preview(ReviewPart {
+            revision: old.clone(),
+            index: 1,
+        })
+        .unwrap();
+        assert_eq!(s.preview_frame().slide.text, "B");
+        assert!(s.prepare_preview(AcceptParts { revision: old }).is_err());
+        s.prepare_preview(AcceptParts {
+            revision: s.preview_revision(),
+        })
+        .unwrap();
+        let snapshot = s.bootstrap().preview.library.unwrap().snapshot;
+        s.prepare_preview(LibraryPart {
+            snapshot: snapshot.clone(),
+            index: 0,
+        })
+        .unwrap();
+        pending(&mut s, false)
+            .finish(&mut s, Ok(data(false)))
+            .unwrap();
+        assert!(
+            s.prepare_preview(LibraryPart { snapshot, index: 0 })
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn superseded_preview_starts_and_completions_are_silent() {
+        use std::sync::{Mutex, mpsc::channel};
+        for (review, early, fail, immediate) in
+            (0..16).map(|i| (i & 1 != 0, i & 2 != 0, i & 4 != 0, i & 8 != 0))
+        {
+            let mut s = Session::default();
+            s.set_output(crate::contracts::OutputStatus::Active);
+            assert!(s.acknowledge("0"));
+            let before = serde_json::json!(s.operator());
+            let a = pending(&mut s, review);
+            let state = Mutex::new(s);
+            let (go, start) = channel();
+            let (started, wait) = channel();
+            std::thread::scope(|scope| {
+                let state = &state;
+                let worker = scope.spawn(move || {
+                    if !early {
+                        start.recv().unwrap();
+                    }
+                    if !a.current(&state.lock().unwrap()) {
+                        assert!(!early);
+                        return Ok(None);
+                    }
+                    started.send(()).unwrap();
+                    start.recv().unwrap();
+                    a.finish(
+                        &mut state.lock().unwrap(),
+                        if fail {
+                            Err("late".into())
+                        } else {
+                            Ok(data(review))
+                        },
+                    )
+                });
+                if early {
+                    wait.recv().unwrap();
+                }
+                let expected = {
+                    let mut s = state.lock().unwrap();
+                    if immediate {
+                        s.prepare_preview(PreviewTarget::Queue { slide_id: 2 })
+                            .unwrap();
+                    } else {
+                        pending(&mut s, false)
+                            .finish(&mut s, Ok(data(false)))
+                            .unwrap();
+                    }
+                    assert_eq!(before, serde_json::json!(s.operator()));
+                    serde_json::json!(s.bootstrap())
+                };
+                go.send(()).unwrap();
+                assert!(worker.join().unwrap().unwrap().is_none());
+                assert_eq!(
+                    expected,
+                    serde_json::json!(state.lock().unwrap().bootstrap())
+                );
+            });
+        }
+    }
 
     fn fixture(parts: &[&str]) -> StoredSong {
         StoredSong {

@@ -1,4 +1,4 @@
-import { getAppInfo, onAppInfoRequested } from "./services/desktop";
+import { getAppInfo, onAppInfoRequested } from "./services/application";
 
 export class Diagnostics {
   info = $state<Awaited<ReturnType<typeof getAppInfo>>>();

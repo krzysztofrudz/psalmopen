@@ -412,6 +412,29 @@ mod tests {
     use ts_rs::{Config, TS};
 
     #[test]
+    fn preview_wire_targets() {
+        use serde_json::json;
+        let revision = "9007199254740993";
+        for target in [
+            json!({"kind":"queue","slideId":1}),
+            json!({"kind":"library","songId":"1","index":0}),
+            json!({"kind":"libraryPart","snapshot":revision,"index":2}),
+            json!({"kind":"review","songId":"2","index":0}),
+            json!({"kind":"reviewPart","revision":revision,"index":1}),
+            json!({"kind":"acceptParts","revision":revision}),
+        ] {
+            let Routing::Preview { target: decoded } =
+                serde_json::from_value(json!({"kind":"preview","target":target})).unwrap()
+            else {
+                panic!("expected preview")
+            };
+            assert_eq!(json!(decoded), target);
+        }
+        assert!(json!(None::<PreviewState>).is_null());
+        assert!(json!(()).is_null());
+    }
+
+    #[test]
     fn app_info_binding() {
         let binding = AppInfo::export_to_string(&Config::default()).unwrap();
         for field in ["name", "version", "platform", "architecture"] {

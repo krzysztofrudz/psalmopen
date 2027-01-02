@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { onAudienceChanged, readAudience, reportAudienceReady } from "../services/desktop";
+  import { onAudienceChanged, readAudience, reportAudienceReady } from "../services/projection";
   import type { AudienceSnapshot } from "../types/generated/AudienceSnapshot";
   import SlideCanvas from "./SlideCanvas.svelte";
   import { isNewer } from "./revisions";
