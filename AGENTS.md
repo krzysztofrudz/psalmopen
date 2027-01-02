@@ -3,6 +3,12 @@
 - Develop PsalmOpen on `develop` with Rust, Tauri 2 and Svelte 5. Target
   routine pull requests at `develop`; reserve `main` for stable releases.
   Treat `legacy/electron` as an archival reference.
+- Stable releases require no local `gh` login or personal access token.
+  Follow README's publishing steps: push `develop` via Git over SSH and
+  open the prefilled `develop` to `main` PR in the user's default browser.
+  Let the user create the PR and merge with a merge commit after Desktop
+  passes. GitHub Actions publishes with its own token. Verify the tag via
+  `git ls-remote` and sync `main` back into `develop` after publication.
 - Read `openspec/STATUS.md` and the relevant change before editing.
   Verify before checking off tasks and update documentation alongside behavior.
 - Write code, comments, documentation and commit messages in English.
