@@ -228,14 +228,15 @@ retained here.
 
 ## GitHub Actions
 
-The workflow runs on pushes and pull requests targeting `develop` or `main`.
-Regular pull requests target `develop`; release pull requests target `main`
-and go through the same checks. Jobs use the pinned tools. Linux, Windows,
+Pushes and pull requests targeting `develop` run Linux verification only.
+Cargo downloads and Linux debug build outputs are cached. Release PRs to
+`main` run verification and build all four packages in parallel. Each job
+uses the pinned tools. Linux, Windows,
 and macOS Intel build natively. The Apple Silicon package is cross-compiled
 on an Intel macOS runner so packaging does not depend on Apple Silicon runner
 capacity.
-CI checks the executable architecture of each macOS package. The Linux job
-also verifies generated IPC contracts, tests, lint, formatting and OpenSpec.
+CI checks the executable architecture of each macOS package. The verification
+job checks generated IPC contracts, tests, lint, formatting and OpenSpec.
 
 - Linux x86-64: release binary and Debian package (`.deb`).
 - Windows x86-64: NSIS installer (`.exe`).
@@ -246,9 +247,17 @@ also verifies generated IPC contracts, tests, lint, formatting and OpenSpec.
 Packages are available in the workflow run's **Artifacts** section for seven
 days. CI does not launch a graphical session, sign Windows installers, or
 notarize macOS apps.
-For release PRs and `main` builds, CI wraps the macOS ZIPs in artifact
-archives to preserve their bytes during extraction. The `release-files`
-artifact contains all four stable download names and `SHA256SUMS.txt`.
+CI wraps the macOS ZIPs in artifact archives to preserve their bytes during
+extraction. The `release-<PR number>-<Git tree ID>` artifact contains all
+four stable download names and `SHA256SUMS.txt`.
+
+A push to `main` runs publication only. The merge commit must belong to a
+merged release PR from this repository's `develop` branch. CI uses the
+second parent to locate a successful PR run and requires the artifact name
+to match both the PR number and the merged Git tree. It checks SHA-256
+before upload and compares draft downloads byte for byte before publication.
+Only this job has write access. If the PR build is missing or stale, the
+job stops without rebuilding or publishing.
 
 ## Tauri cutover (2026-12-29)
 

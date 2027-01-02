@@ -51,11 +51,13 @@ application and experiment notes are on `legacy/electron` at
 Update the version in `package.json`, `src-tauri/Cargo.toml` and the Cargo
 lockfile on `develop`, then add `docs/releases/vX.Y.Z.md`.
 [Open a release PR](https://github.com/krzysztofrudz/psalmopen/compare/main...develop?quick_pull=1)
-and use **Create a merge commit** after the desktop builds and package
-checks pass. Every push to `main` attempts publication. GitHub Actions
-rebuilds that commit, checks the four packages, downloads and verifies
-the draft assets, then publishes the version tag and latest release using
-the workflow token. Existing tags block publication. If verification fails
+and wait for **Desktop** to finish successfully. Use **Create a merge
+commit** within seven days of the build. GitHub Actions publishes the four
+packages from that PR only if the merged files exactly match the tested
+files. Squash merges, rebases, expired artifacts and existing tags block
+publication. If the packages expire before merging, rerun the PR workflow.
+GitHub verifies the draft downloads before publishing the version tag and
+latest release using the workflow token. If verification fails
 after draft creation, inspect and remove the unpublished draft before
 rerunning the failed job. Merge `main` back into `develop` after release.
 
