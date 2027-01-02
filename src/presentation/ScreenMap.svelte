@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { screens, route } from "../services/desktop";
+  import { screens, route } from "../services/displays";
+  import { screenRefresh } from "./screenRefresh";
   import type { Screen } from "../types/generated/Screen";
   import type { Role } from "../types/generated/Role";
   import type { Routing } from "../types/generated/Routing";
@@ -13,21 +14,21 @@
   let error = $state(false);
   let lost = $state(false);
   let disposed = false;
-  let request = 0;
+  const discovery = screenRefresh();
   let assigning = $state(false);
   let drag = $state<{role: Role; source: string | null}>();
   let over = $state("");
   async function refresh() {
     if (assigning) return;
-    const token = ++request;
+    const current = discovery.begin();
     try {
       const next = await screens();
-      if (disposed || token !== request) return;
+      if (disposed || !current()) return;
       if (targets.some(old => old.role && !next.some(s => s.key === old.key))) lost = true;
       targets = next;
       unknown = false;
     } catch {
-      if (!disposed && token === request) unknown = true;
+      if (!disposed && current()) unknown = true;
     }
   }
   async function send(command: Exclude<Routing, { kind: "preview" }>) {
@@ -35,7 +36,7 @@
     const changesRoute = command.kind !== "identify";
     if (changesRoute) {
       assigning = true;
-      request++;
+      discovery.invalidate();
       unknown = true;
       targets = targets.map(screen =>
         screen.key === command.key || (command.kind === "assign" && screen.key === command.source)

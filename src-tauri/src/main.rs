@@ -6,6 +6,7 @@ mod library;
 use psalmopen::limits;
 mod presentation;
 mod presentation_ipc;
+mod projection_frame;
 mod wire;
 
 use contracts::AppInfo;
@@ -55,7 +56,6 @@ fn main() {
         library::song_text,
         library::prepare_song,
         displays::screens,
-        displays::route,
         displays::output_frame,
         library::import_songbook,
         library::pending_songbook,
@@ -66,8 +66,8 @@ fn main() {
         library::rebuild_library_index,
         library::inspect_song,
         library::copy_review_song,
-        library::export::export_song,
-        library::export::backup_library,
+        library::export_ipc::export_song,
+        library::export_ipc::backup_library,
         library::save_song,
         library::search_songs,
     ];
@@ -97,12 +97,10 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .invoke_handler(move |invoke| {
-            if invoke.message.command() == "presentation_action" {
-                presentation_ipc::dispatch_presentation_action(invoke)
-            } else {
-                commands(invoke)
-            }
+        .invoke_handler(move |invoke| match invoke.message.command() {
+            "presentation_action" => presentation_ipc::dispatch_presentation_action(invoke),
+            "route" => presentation_ipc::dispatch_route(invoke),
+            _ => commands(invoke),
         })
         .run(tauri::generate_context!())
         .expect("failed to run PsalmOpen");

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { outputFrame } from "../services/desktop";
+  import { outputFrame } from "../services/projection";
   import type { ProjectionFrame } from "../types/generated/ProjectionFrame";
   import SlideCanvas from "./SlideCanvas.svelte";
   const badge = window.__BADGE__;

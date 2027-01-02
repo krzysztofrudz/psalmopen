@@ -1,6 +1,6 @@
 [package]
 name = "psalmopen"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
 
@@ -11,7 +11,7 @@ tauri-build = { version = "2.8.1", features = [] }
 tauri = { version = "2.13.1", features = [] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
-rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "backup", "blob", "functions"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "backup", "blob", "functions", "serialize"] }
 tauri-plugin-dialog = { version = "=2.7.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { previewText, saveSong } from "../services/desktop";
+  import { saveSong } from "../services/library";
+  import { previewText } from "../services/presentation";
   import type { Slide } from "../types/generated/Slide";
   import type { QueueEdit } from "../types/generated/QueueEdit";
   import type { PresentationAction } from "../types/generated/PresentationAction";

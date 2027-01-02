@@ -12,7 +12,12 @@
   small modules, explicit `Result` errors and thin Tauri commands.
 - Use Svelte 5 Runes, strict TypeScript and native CSS for local UI state
   and rendering. Release subscriptions on teardown.
-- Keep typed IPC in `src/services/desktop.ts`. Edit Rust DTOs, run
+- Keep shared Rust logic independent of monitor, window and dialog APIs.
+  The in-memory session outlives output windows. Keep data local and usable
+  offline. Mobile reuse is future work; avoid speculative adapters.
+- Views use typed domain modules under `src/services/`. Only `ipc.ts` imports
+  Tauri core/event APIs. Services import generated types directly and never
+  import views, barrels or sibling domain services. Edit Rust DTOs, run
   `pnpm bindings:generate` and review output; never hand-edit generated files.
 - Justify dependencies, verify compatibility and licenses, and preserve
   tool pins and lockfiles.

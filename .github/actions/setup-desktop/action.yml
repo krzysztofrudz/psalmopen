@@ -1,0 +1,44 @@
+name: Prepare desktop toolchain
+description: Install the pinned tools and locked dependencies for checks and builds.
+inputs:
+  target:
+    description: Rust compilation target
+    required: true
+  host:
+    description: Expected Rust host when cross-compiling
+    required: false
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7.2.0
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+    - uses: pnpm/action-setup@v6.1.1
+    - name: Install Linux build dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+          libwebkit2gtk-4.1-dev libssl-dev libxdo-dev libayatana-appindicator3-dev \
+          librsvg2-dev curl wget file
+    - name: Restore Cargo downloads
+      uses: actions/cache@v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/index
+          ~/.cargo/git/db
+        key: cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+    - name: Verify the build environment
+      shell: bash
+      env:
+        HOST_TRIPLE: ${{ inputs.host || inputs.target }}
+        TARGET_TRIPLE: ${{ inputs.target }}
+      run: |
+        rustup show active-toolchain
+        rustc -vV | grep -Fx "host: $HOST_TRIPLE"
+        rustup target add "$TARGET_TRIPLE"
+        cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+        pnpm install --frozen-lockfile

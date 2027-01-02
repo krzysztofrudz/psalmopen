@@ -51,11 +51,13 @@ application and experiment notes are on `legacy/electron` at
 Update the version in `package.json`, `src-tauri/Cargo.toml` and the Cargo
 lockfile on `develop`, then add `docs/releases/vX.Y.Z.md`.
 [Open a release PR](https://github.com/krzysztofrudz/psalmopen/compare/main...develop?quick_pull=1)
-and use **Create a merge commit** after the desktop builds and package
-checks pass. Every push to `main` attempts publication. GitHub Actions
-rebuilds that commit, checks the four packages, downloads and verifies
-the draft assets, then publishes the version tag and latest release using
-the workflow token. Existing tags block publication. If verification fails
+and wait for **Desktop** to finish successfully. Use **Create a merge
+commit** within seven days of the build. GitHub Actions publishes the four
+packages from that PR only if the merged files exactly match the tested
+files. Squash merges, rebases, expired artifacts and existing tags block
+publication. If the packages expire before merging, rerun the PR workflow.
+GitHub verifies the draft downloads before publishing the version tag and
+latest release using the workflow token. If verification fails
 after draft creation, inspect and remove the unpublished draft before
 rerunning the failed job. Merge `main` back into `develop` after release.
 
@@ -100,7 +102,9 @@ fonts and scaling on each target, including both Wayland and X11 on Linux.
 ## Project layout
 
 - `src-tauri/` — Rust application, native windows, SQLite, and IPC permissions.
-- `src/` — Svelte operator and audience views and the typed frontend IPC client.
+- `src/` — Svelte 5 operator and audience views, local UI state and typed services.
+- `src/services/` — application diagnostics, library, presentation, projection
+  and display routing, each using the shared `ipc.ts` transport.
 - `openspec/` — [current specifications and open work](openspec/STATUS.md).
 
 ## Quality checks
@@ -303,6 +307,32 @@ queue remains in memory and resets when you quit. No external songbooks are
 bundled or downloaded.
 
 ## IPC contracts
+
+Rust owns the offline SQLite library, queue, Preview and Live state. Closing
+an output leaves the in-memory session running. Keep Tauri commands thin:
+desktop code handles monitors, windows and save dialogs; session decisions,
+frame calculations and data generation use ordinary Rust values. Mobile
+reuse is future work. Add platform adapters only for current integrations.
+
+Views call `application.ts` for diagnostics, `library.ts` for local data,
+`presentation.ts` for actions and paged queue, Preview and draft results,
+`projection.ts` for output and receipts, and `displays.ts` for screen routing.
+Only `ipc.ts` imports Tauri core and event APIs. Services import generated
+types directly and do not depend on other domains or components. Views own
+subscription lifetimes. `src/main.ts` selects a view by window label.
+
+For backups and original exports, choose a fresh local name. Saves keep
+the work file open and publish without replacement. macOS requires
+cloning on the same volume as the system temporary file (typically APFS).
+Linux requires anonymous files, `/proc/self/fd` and hard links. Windows
+uses an exclusive file and a handle-based rename. Unsupported operations
+fail without falling back to overwriting or copying into the selected path.
+
+Backup checks for SQLite sidecars before staging and publication. These
+checks cannot prevent creation of a sibling after the final check. SQLite
+builds the backup in private memory before writing it to the retained file.
+Available memory and SQLite's 1 GiB memory database limit constrain the
+size of backups. Original exports still stream incrementally.
 
 Edit transport DTOs in `src-tauri/src/contracts.rs` and include them in the
 explicit ts-rs export. Run `pnpm bindings:generate` and review the complete

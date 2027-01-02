@@ -858,7 +858,7 @@ fn m2_index_failure_rolls_back_latches_read_only_and_allows_explicit_retry() {
             export::backup(db, &backup_path)
         })
         .unwrap();
-    let backup = Connection::open(&backup_path).unwrap();
+    let backup = readonly_copy(&backup_path);
     assert_eq!(store::version(&backup).unwrap(), 1);
     assert_eq!(
         search_rows(
@@ -902,11 +902,49 @@ fn corrupt_library_reports_its_path_and_is_not_recreated() {
             assert_eq!(notice.path, fixture.db().display().to_string());
             assert!(!notice.readable);
             assert!(!notice.detail.is_empty());
+            for id in [None, Some(1)] {
+                let path = fixture.0.join("unreadable");
+                assert!(export::write(state, id, &path).is_err());
+                assert!(!path.exists());
+            }
             Ok(())
         })
         .unwrap();
     library.retry().unwrap();
     assert_eq!(std::fs::read(fixture.db()).unwrap(), original);
+}
+
+fn readonly_copy(path: &std::path::Path) -> Connection {
+    let copy = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    assert_eq!(
+        copy.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "ok"
+    );
+    copy
+}
+
+#[test]
+fn normal_backup_preserves_rows_and_index() {
+    let fixture = Fixture::new();
+    fixture.mixed_v1();
+    Library::new(fixture.db())
+        .with_db(|db| {
+            assert!(export::original(db, 4, false, &mut Vec::new()).is_err());
+            let path = fixture.0.join("copy.sqlite");
+            export::backup(db, &path)?;
+            let copy = readonly_copy(&path);
+            assert_eq!(store::version(&copy).unwrap(), 2);
+            for id in [4, 11] {
+                assert_eq!(read_payload(db, id), read_payload(&copy, id));
+            }
+            assert_eq!(
+                json!(search(db, "zolc", 0)?),
+                json!(search(&copy, "zolc", 0)?)
+            );
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]
@@ -928,8 +966,22 @@ fn v1_recovery_searches_polish_titles_when_fts_is_unavailable() {
                 panic!("Expected readable recovery");
             };
             assert!(search_rows(db, "laska", 0, Some(notice), true, true).is_err());
+            let path = fixture.0.join("copy.sqlite");
+            export::backup(db, &path)?;
+            let copy = readonly_copy(&path);
+            store::register_recovery_fold(&copy).unwrap();
+            for source in [&*db, &copy] {
+                assert_eq!(store::version(source).unwrap(), 1);
+                assert!(source.prepare("SELECT * FROM song_search").is_err());
+                assert_eq!(store::inspection(source, 9, true)?.0, ["Definition"]);
+                assert!(source.execute("DELETE FROM songs", []).is_err());
+            }
             for query in ["Łaska", "laska", "ŻÓŁĆ", "zolc", "9"] {
                 let page = search_rows(db, query, 0, Some(notice), true, false)?;
+                assert_eq!(
+                    json!(page),
+                    json!(search_rows(&copy, query, 0, Some(notice), true, false)?)
+                );
                 assert_eq!(page.songs.len(), 1, "{query}");
                 assert_eq!(page.songs[0].id, "9");
             }
@@ -958,6 +1010,27 @@ fn invalid_utf8_in_a_legacy_row_keeps_other_records_visible() {
             assert_eq!(row.review.as_ref().unwrap().reason, "invalidTitle");
             let mut bytes = Vec::new();
             export::original(db, 8, false, &mut bytes)?;
+            let row = serde_json::from_slice::<Json>(&bytes).unwrap();
+            let fields = row["fields"].as_object().unwrap();
+            assert_eq!(fields.len(), 9);
+            for (name, field) in fields {
+                let hex = field["bytes"].as_str().unwrap();
+                let decoded: Vec<_> = (0..hex.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                    .collect();
+                let (kind, raw): (String, Vec<u8>) = db
+                    .query_row(
+                        &format!(
+                            "SELECT typeof({name}),CAST({name} AS BLOB) FROM songs WHERE id=8"
+                        ),
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .unwrap();
+                assert_eq!(field["type"], kind);
+                assert_eq!(decoded, raw);
+            }
             assert_eq!(
                 serde_json::from_slice::<Json>(&bytes).unwrap()["fields"]["title"]["bytes"],
                 "ff00"

@@ -104,7 +104,80 @@ impl Default for Session {
     }
 }
 
+pub enum PreparedPreview {
+    Selected(Option<PreviewState>),
+    Read(PendingPreview),
+}
+
+pub struct PendingPreview {
+    request: u64,
+    pub id: i64,
+    pub review: bool,
+}
+
+pub enum PreviewData {
+    Stored(StoredSong),
+    Review(crate::library::ReviewParts),
+}
+
+impl PendingPreview {
+    pub fn current(&self, session: &Session) -> bool {
+        session.preview_request_is_current(self.request)
+    }
+
+    pub fn finish(
+        self,
+        session: &mut Session,
+        result: Result<PreviewData, String>,
+    ) -> Result<Option<PreviewState>, String> {
+        if !self.current(session) {
+            return Ok(None);
+        }
+        let song_id = self.id.to_string();
+        match result {
+            Ok(PreviewData::Review(parts)) => session
+                .review_preview(self.request, song_id, parts)
+                .map_err(str::to_owned),
+            Ok(PreviewData::Stored(song)) => session
+                .select_preview(
+                    self.request,
+                    PreviewTarget::Library { song_id, index: 0 },
+                    Some(song),
+                )
+                .map_err(str::to_owned),
+            Err(error) if self.review || error == "arrangement-required" => Err(error),
+            Err(_) => Err("Cannot read stored song".into()),
+        }
+    }
+}
+
 impl Session {
+    pub fn prepare_preview(
+        &mut self,
+        target: PreviewTarget,
+    ) -> Result<PreparedPreview, &'static str> {
+        if let PreviewTarget::Review { song_id, index: 0 } = &target {
+            let id = crate::library::song_id(song_id)?;
+            return Ok(PreparedPreview::Read(PendingPreview {
+                request: self.begin_preview(),
+                id,
+                review: true,
+            }));
+        }
+        let request = self.begin_preview();
+        if let PreviewTarget::Library { song_id, index } = target {
+            if index != 0 {
+                return Err("Stale preview");
+            }
+            return Ok(PreparedPreview::Read(PendingPreview {
+                request,
+                id: crate::library::song_id(&song_id)?,
+                review: false,
+            }));
+        }
+        self.select_preview(request, target, None)
+            .map(PreparedPreview::Selected)
+    }
     #[cfg(test)]
     pub fn deck(&self) -> &[Slide] {
         &self.deck
