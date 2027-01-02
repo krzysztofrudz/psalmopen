@@ -3,6 +3,14 @@
 - Develop PsalmOpen on `develop` with Rust, Tauri 2 and Svelte 5. Target
   routine pull requests at `develop`; reserve `main` for stable releases.
   Treat `legacy/electron` as an archival reference.
+- Record each significant change under `Unreleased` in `CHANGELOG.md`
+  alongside implementation. Include architectural milestones and explain
+  their impact in plain English. Distinguish shipped work from future plans.
+- Before release, reconcile the changelog with the full Git diff, commit
+  history and completed OpenSpec work since the previous stable tag. Lead
+  with the biggest change, even for an internal refactor. Follow
+  `docs/releases/template.md` and the README. Changes to versioned notes
+  on `develop` update published GitHub titles and descriptions automatically.
 - Stable releases require no local `gh` login or personal access token.
   Follow README's publishing steps: push `develop` via Git over SSH and
   open the prefilled `develop` to `main` PR in the user's default browser.

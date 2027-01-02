@@ -1,0 +1,25 @@
+name: Sync release notes
+on:
+  push:
+    branches: [develop]
+    paths: ['docs/releases/v*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: release-notes
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: develop
+          persist-credentials: false
+      - run: node scripts/release-notes.mjs --sync
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -46,10 +46,41 @@ request. `main` is reserved for stable releases. The archived Electron
 application and experiment notes are on `legacy/electron` at
 `v0.1.0-prototype`.
 
+### Writing release notes
+
+Record significant changes in [Unreleased](CHANGELOG.md#unreleased) as
+you implement them. Include architecture, user workflows, fixes and
+migration risks. Before release, fetch the tags and review `git log`,
+`git diff` and completed OpenSpec changes since the previous stable tag.
+Check the full diff even when the commit titles only mention packaging.
+
+Copy [the template](docs/releases/template.md) to `docs/releases/vX.Y.Z.md`.
+The first line becomes the GitHub title. Keep a blank line after it.
+Lead with the most important change and explain why it matters in plain
+English. Separate current capabilities from future plans. Omit unused
+sections. Keep Highlights, Downloads & Installation and Full Changelog.
+Verify packages, signing, migration instructions and hardware claims.
+
+Move the Unreleased bullets under `## [vX.Y.Z — Title](docs/releases/vX.Y.Z.md)`
+in [the changelog](CHANGELOG.md), newest first, leaving `## Unreleased`
+empty. Use the same title as the notes. `pnpm release:check` validates
+the history as part of `pnpm verify`. Release PRs also require an empty
+Unreleased section. Review the rendered notes before merging.
+
+### Correcting published releases
+
+Treat versioned notes on `develop` as public. Pushing a change to
+`docs/releases/v*.md` runs [Sync release notes](https://github.com/krzysztofrudz/psalmopen/actions/workflows/release-notes.yml).
+It validates all notes and reconciles titles and bodies for existing stable
+releases using the workflow token. Direct edits on GitHub will be overwritten.
+Drafts, prereleases, tags and packages stay untouched. To retry, run the
+workflow manually on `develop`. Check the public release page afterwards.
+
 ### Publishing a stable release
 
 Update the version in `package.json`, `src-tauri/Cargo.toml` and the Cargo
-lockfile on `develop`, then add `docs/releases/vX.Y.Z.md`.
+lockfile on `develop`, prepare the notes above and run
+`node scripts/release-notes.mjs --candidate`.
 [Open a release PR](https://github.com/krzysztofrudz/psalmopen/compare/main...develop?quick_pull=1)
 and wait for **Desktop** to finish successfully. Use **Create a merge
 commit** within seven days of the build. GitHub Actions publishes the four

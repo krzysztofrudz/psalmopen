@@ -103,6 +103,7 @@ jobs:
       - name: Check packages and generate checksums
         id: candidate
         run: |
+          node scripts/release-notes.mjs --candidate
           bash scripts/release.sh
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7.0.2
@@ -149,8 +150,11 @@ jobs:
           else
             test "$?" = 2
           fi
+          notes="docs/releases/$tag.md"
+          title=$(sed -n '1s/^# //p' "$notes")
+          tail -n +3 "$notes" > "$RUNNER_TEMP/body.md"
           gh release create "$tag" release/* --draft --target "$GITHUB_SHA" \
-            --title "PsalmOpen $tag" --notes-file "docs/releases/$tag.md"
+            --title "$title" --notes-file "$RUNNER_TEMP/body.md"
           gh release download "$tag" --dir downloaded
           diff -qr release downloaded
           (cd downloaded && sha256sum --check SHA256SUMS.txt)
